@@ -845,6 +845,27 @@ function createMcpServer(): McpServer {
     return { content: [{ type: "text", text: JSON.stringify(rows) }] };
   });
 
+  server.registerTool("list_opportunities_for_proposal", {
+    description: "List open workspace opportunities that do not yet have an active proposal draft. Read-only; does not access external marketplaces.",
+    inputSchema: { limit: z.number().int().min(1).max(100).optional() }
+  }, async ({ limit }) => {
+    const rows = await prisma.opportunity.findMany({
+      where: {
+        status: { notIn: ["Proposta enviada", "Ganho", "Perdido"] },
+        proposals: {
+          none: { status: { in: ["Rascunho", "Pendente de revisão", "Aprovada", "Enviada manualmente"] } }
+        }
+      },
+      orderBy: [{ fit: "desc" }, { createdAt: "desc" }],
+      take: limit ?? 30,
+      select: {
+        id: true, title: true, company: true, platform: true, budget: true,
+        fit: true, status: true, skills: true, url: true, description: true, createdAt: true
+      }
+    });
+    return { content: [{ type: "text", text: JSON.stringify(rows) }] };
+  });
+
   server.registerTool("get_opportunity", {
     description: "Read a single opportunity by its workspace ID.",
     inputSchema: { id: z.string().min(1) }
@@ -895,6 +916,17 @@ function createMcpServer(): McpServer {
       }
       if (opportunity.platform !== platform) {
         return { content: [{ type: "text", text: "Proposal platform must match the linked opportunity." }] };
+      }
+      const existing = await prisma.proposal.findFirst({
+        where: {
+          opportunityId,
+          status: { in: ["Rascunho", "Pendente de revisão", "Aprovada", "Enviada manualmente"] }
+        },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, title: true, status: true, platform: true }
+      });
+      if (existing) {
+        return { content: [{ type: "text", text: JSON.stringify({ ...existing, alreadyExists: true }) }] };
       }
     }
     const row = await prisma.proposal.create({
