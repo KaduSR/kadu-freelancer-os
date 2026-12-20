@@ -114,6 +114,22 @@ API:
 
 Em produção, uma imagem compila o frontend, executa migrações Prisma e serve frontend + API + MCP na porta 3000. PostgreSQL usa volume persistente independente.
 
+## Testes E2E com Playwright
+
+A suíte inicial valida os fluxos do navegador com respostas de API simuladas. Ela não cria usuários ou oportunidades reais.
+
+```bash
+npm install
+npm run test:e2e:install
+npm run test:e2e
+```
+
+Execução com navegador visível: `npm run test:e2e:headed`. Modo interativo: `npm run test:e2e:ui`.
+
+Por padrão, Playwright inicia o Vite local em `127.0.0.1:5173`. Não configurar testes mockados para gravar dados em produção.
+
+Guia: [docs/playwright-e2e.md](docs/playwright-e2e.md).
+
 ## Firewall da VPS
 
 O firewall Hostinger está sincronizado, permitindo somente TCP 22 (SSH), 80 (HTTP) e 443 (HTTPS). SSH ainda aceita conexão de qualquer origem; restringir ao IP administrativo depois de instalar uma chave pública SSH.
