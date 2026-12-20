@@ -2,7 +2,7 @@
 
 Dashboard pessoal para centralizar prospecção, análise de oportunidades, propostas e pipeline freelancer.
 
-- Repository: private
+- Repository: public
 - Target URL: https://freelancer.kadudev.com
 - Frontend: React, TypeScript, Vite
 - Charts: Recharts
@@ -35,7 +35,7 @@ Requires Node.js 22 or later.
 
 The GitHub Actions workflow builds and publishes the frontend image to GHCR on changes to main.
 
-Before the Hostinger VPS can pull the image anonymously, change the package visibility to **Public** in GitHub:
+The repository visibility and GHCR container package visibility are separate. Before the Hostinger VPS can pull the image anonymously, change the container package visibility to **Public** in GitHub Packages:
 1. Open https://github.com/users/KaduSR/packages/container/package/kadu-freelancer-os
 2. Open **Package settings**.
 3. In **Danger Zone**, choose **Change visibility** → **Public**.
