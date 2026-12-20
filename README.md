@@ -3,12 +3,13 @@
 Dashboard pessoal para centralizar prospecção, análise de oportunidades, propostas e pipeline freelancer.
 
 - Repository: public
-- Target URL: https://freelancer.kadudev.com
+- Production URL: https://freelancer.kadudev.com
 - Frontend: React, TypeScript, Vite
 - Charts: Recharts
 - Icons: Lucide React
 - UI identity: Kadu Dev Gold Standard
-- Initial VPS runtime: Node.js 22 + Vite build + static serving
+- Frontend image: GHCR
+- Reverse proxy: Traefik v3.8
 - Planned backend after UI approval: NestJS + PostgreSQL + Prisma
 - Planned AI provider: Google Gemini
 
@@ -33,18 +34,26 @@ The standalone Dockerfile builds a static Nginx image:
 - docker build -t kadu-freelancer-os:frontend .
 - docker run --rm -p 8080:80 kadu-freelancer-os:frontend
 
-## Initial Hostinger deployment
+## Hostinger deployment
 
-The initial VPS Compose deployment uses the public `node:22-alpine` image, clones this public repository, builds the frontend on container startup and serves the generated static files. This avoids the current GitHub Container Registry package-scope limitation.
+This VPS runs two independent Compose projects:
 
-The separate Compose project connects to the existing Hostinger Traefik network `traefik-proxy` and uses the `letsencrypt` certificate resolver. It does not replace the existing Traefik project.
+- `traefik`: Traefik v3.8, ports 80/443, Docker provider, shared Docker network `traefik-proxy`, persistent ACME storage volume `traefik-letsencrypt`, and Let's Encrypt HTTP-01 resolver `letsencrypt`.
+- `kadu-freelancer-os`: pulls the static frontend image from GHCR and connects to `traefik-proxy`. Traefik routes `freelancer.kadudev.com` to the container's port 80.
 
-Before domain access works, configure the DNS A record in the authoritative Cloudflare zone:
+Compose definitions are versioned in:
 
-- Name: freelancer
-- Type: A
-- Content: 187.77.230.183
-- Proxy: DNS only during initial certificate issuance
+- `deploy/traefik/docker-compose.yml`
+- `deploy/docker-compose.yml`
+
+The Let's Encrypt HTTP-01 validation for `freelancer.kadudev.com` succeeded on the VPS and Traefik received the certificate.
+
+To deploy the current image again:
+
+- docker compose pull
+- docker compose up -d
+
+Use the Compose files in their respective project directories on the VPS.
 
 ## Roadmap
 
@@ -53,7 +62,7 @@ Before domain access works, configure the DNS A record in the authoritative Clou
 3. Backend, database and authentication.
 4. Gemini analysis and proposal generation.
 5. Official integrations where access is approved.
-6. Production Docker image, CI/CD deployment, hardening, backups and monitoring.
+6. Production CI/CD deployment, hardening, backups and monitoring.
 
 ## Marketplace compliance
 
