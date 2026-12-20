@@ -22,7 +22,127 @@ function Dashboard({opportunities,navigate,add,stats}:{opportunities:Opportunity
 <div className="lower-grid"><section className="panel"><div className="panel-head"><div><div className="eyebrow">RECENTES</div><h2>Oportunidades em destaque</h2></div><button className="text-link" onClick={()=>navigate("opportunities")}>Ver todas <ArrowRight size={14}/></button></div><div className="table-wrap"><table><thead><tr><th>PROJETO</th><th>PLATAFORMA</th><th>ORÇAMENTO</th><th>FIT IA</th><th>STATUS</th></tr></thead><tbody>{opportunities.slice(0,4).map(o=><tr key={o.id}><td><div className="project-title">{o.title}</div><div className="muted tiny">{o.company} · {o.posted}</div></td><td><div className="table-platform"><Mark name={o.platform}/>{o.platform}</div></td><td className="money">{o.budget}</td><td><span className="fit-score">{o.fit||"—"}{o.fit?"%":""}</span></td><td><Badge tone={o.status==="Nova"?"gold":"neutral"}>{o.status}</Badge></td></tr>)}</tbody></table></div></section>
 <section className="panel focus-panel"><div className="panel-head"><div><div className="eyebrow">FOCO DA SEMANA</div><h2>Próximas ações</h2></div><span className="focus-count">03</span></div>{[["Revisar 3 propostas","Rascunhos prontos para sua revisão",FileText],["Retornar ao cliente","Projeto de integração · amanhã",CalendarDays],["Analisar novas oportunidades","4 oportunidades sem análise",Sparkles]].map(([t,d,I]:any)=><div className="focus-item" key={t}><span className="focus-icon"><I size={15}/></span><div><strong>{t}</strong><p>{d}</p></div><ArrowRight size={14}/></div>)}<div className="focus-footer"><span className="muted tiny">Indicadores operacionais</span><span className="status-dot"/><span className="muted tiny">Painel atualizado</span></div></section></div></>}
 function Opportunities({items,onAdd,onAnalyze,query,setQuery}:{items:Opportunity[];onAdd:()=>void;onAnalyze:(id:string|number)=>void;query:string;setQuery:(s:string)=>void}){const rows=items.filter(o=>(o.title+o.platform+o.company).toLowerCase().includes(query.toLowerCase()));return <><Header kicker="WORKSPACE / CAPTURA" title="Oportunidades" desc="Centralize projetos das quatro plataformas e priorize os melhores encaixes." action={<Btn onClick={onAdd}><Plus size={16}/> Adicionar</Btn>}/><div className="toolbar"><div className="search-field"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar por projeto, cliente ou plataforma..."/></div><Btn outline><Filter size={15}/> Filtros</Btn><Btn outline><ListFilter size={15}/> Ordenar</Btn></div><div className="opportunity-cards">{rows.map(o=><article className="panel opportunity-card" key={o.id}><div className="opp-card-top"><div className="table-platform"><Mark name={o.platform}/>{o.platform}<span className="muted">· {o.posted}</span></div><Badge tone={o.status==="Nova"?"gold":"neutral"}>{o.status}</Badge></div><h3>{o.title}</h3><p className="muted">{o.company} · {o.level}</p><div className="skill-list">{o.skills.map(s=><span key={s}>{s}</span>)}</div><div className="opp-card-footer"><div><div className="eyebrow">ORÇAMENTO</div><strong>{o.budget}</strong></div><div className="fit-block"><span className="eyebrow">MATCH SCORE</span><strong>{o.fit!==null&&o.fit!==undefined?o.fit+"%":"Pendente"}</strong></div><button className="source-detail-trigger" onClick={()=>onAnalyze(o.id)}><Sparkles size={14}/> Analisar</button></div></article>)}</div>{!rows.length&&<div className="empty-state">Nenhuma oportunidade encontrada.</div>}</>}
-function Proposals(){const [rows,setRows]=useState<any[]>([]),[creating,setCreating]=useState(false),[title,setTitle]=useState(""),[platform,setPlatform]=useState("Workana"),[budget,setBudget]=useState(""),[content,setContent]=useState(""),[notice,setNotice]=useState("");useEffect(()=>{fetch("/api/proposals",{credentials:"same-origin"}).then(async r=>{if(!r.ok)throw new Error("Não foi possível carregar propostas.");setRows(await r.json());}).catch(e=>setNotice(e.message));},[]);const save=async()=>{try{const r=await fetch("/api/proposals",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({title,platform,budget,content})});const data=await r.json();if(!r.ok)throw new Error(data.error||"Falha ao salvar rascunho.");setRows(x=>[data,...x]);setCreating(false);setTitle("");setBudget("");setContent("");setNotice("Rascunho salvo no banco de dados.");}catch(e){setNotice(e instanceof Error?e.message:"Falha ao salvar.");}};return <><Header kicker="WORKSPACE / COMERCIAL" title="Propostas" desc="Crie e acompanhe rascunhos persistidos. O envio ao marketplace permanece manual." action={<Btn onClick={()=>setCreating(v=>!v)}><Plus size={16}/> Nova proposta</Btn>}/><div className="stats-grid"><Stat label="Rascunhos" value={String(rows.filter(x=>x.status==="Rascunho").length)} delta="Persistidos" foot="aguardando sua revisão" icon={FileText}/><Stat label="Enviadas" value={String(rows.filter(x=>x.status==="Enviada").length)} delta="Registro manual" foot="sem envio automático" icon={Send}/><Stat label="Em negociação" value={String(rows.filter(x=>x.status==="Negociação").length)} delta="Pipeline" foot="retornos acompanhados" icon={BriefcaseBusiness}/><Stat label="Total cadastrado" value={String(rows.length)} delta="Banco real" foot="propostas registradas" icon={Check}/></div>{creating&&<section className="panel proposal-form"><div className="eyebrow gold-text">NOVO RASCUNHO</div><h2>Preparar proposta</h2><label>Título<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Nome do projeto"/></label><label>Plataforma<select value={platform} onChange={e=>setPlatform(e.target.value)}>{["Workana","99Freelas","Upwork","Fiverr"].map(x=><option key={x}>{x}</option>)}</select></label><label>Orçamento<input value={budget} onChange={e=>setBudget(e.target.value)} placeholder="Ex.: R$ 1.500"/></label><label>Conteúdo do rascunho<textarea value={content} onChange={e=>setContent(e.target.value)} rows={6} placeholder="Descreva a proposta para revisão..."/></label><div className="modal-actions"><Btn outline onClick={()=>setCreating(false)}>Cancelar</Btn><Btn disabled={!title.trim()} onClick={save}>Salvar rascunho <ArrowRight size={15}/></Btn></div></section>}<section className="panel"><div className="eyebrow">HISTÓRICO REAL</div><h2>Propostas registradas</h2>{rows.length?rows.map(row=><div className="simple-row" key={row.id}><div className="doc-icon"><FileText size={17}/></div><div className="simple-main"><strong>{row.title}</strong><span className="muted tiny">{row.platform} · {row.createdAt?new Date(row.createdAt).toLocaleString("pt-BR"):""}</span></div><Badge tone={row.status==="Rascunho"?"gold":"neutral"}>{row.status}</Badge></div>):<div className="empty-state">Nenhuma proposta cadastrada. Crie um rascunho ou peça ao Hermes para preparar um.</div>}</section>{notice&&<div className="notice">{notice}</div>}</>}
+function Proposals(){
+ const [rows,setRows]=useState<any[]>([]);
+ const [opportunities,setOpportunities]=useState<Opportunity[]>([]);
+ const [creating,setCreating]=useState(false);
+ const [editingId,setEditingId]=useState<string|null>(null);
+ const [title,setTitle]=useState("");
+ const [platform,setPlatform]=useState("Workana");
+ const [budget,setBudget]=useState("");
+ const [content,setContent]=useState("");
+ const [opportunityId,setOpportunityId]=useState("");
+ const [estimatedDays,setEstimatedDays]=useState("");
+ const [filterPlatform,setFilterPlatform]=useState("Todas");
+ const [filterStatus,setFilterStatus]=useState("Todas");
+ const [notice,setNotice]=useState("");
+ const [busy,setBusy]=useState<string|null>(null);
+ const load=async()=>{
+   const [proposalsResponse,opportunitiesResponse]=await Promise.all([
+     fetch("/api/proposals",{credentials:"same-origin"}),
+     fetch("/api/opportunities",{credentials:"same-origin"})
+   ]);
+   if(!proposalsResponse.ok||!opportunitiesResponse.ok)throw new Error("Não foi possível carregar a central comercial.");
+   setRows(await proposalsResponse.json());
+   setOpportunities(await opportunitiesResponse.json());
+ };
+ useEffect(()=>{void load().catch(e=>setNotice(e instanceof Error?e.message:"Falha ao carregar propostas."));},[]);
+ const resetForm=()=>{setCreating(false);setEditingId(null);setTitle("");setPlatform("Workana");setBudget("");setContent("");setOpportunityId("");setEstimatedDays("");};
+ const beginEdit=(row:any)=>{
+   setEditingId(row.id);setCreating(true);setTitle(row.title);setPlatform(row.platform);setBudget(row.budget||"");setContent(row.content||"");setOpportunityId(row.opportunityId||"");setEstimatedDays(row.estimatedDays?String(row.estimatedDays):"");
+   setNotice("");
+ };
+ const save=async()=>{
+   setBusy("save");setNotice("");
+   try{
+     const payload={title,platform,budget,content,opportunityId:opportunityId||null,estimatedDays:estimatedDays?Number(estimatedDays):null};
+     const response=await fetch(editingId?"/api/proposals/"+encodeURIComponent(editingId):"/api/proposals",{
+       method:editingId?"PATCH":"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+     });
+     const data=await response.json().catch(()=>({}));
+     if(!response.ok)throw new Error(data.error||"Não foi possível salvar a proposta.");
+     await load();resetForm();setNotice(editingId?"Proposta atualizada.":"Proposta registrada na fila de revisão.");
+   }catch(e){setNotice(e instanceof Error?e.message:"Falha ao salvar.");}
+   finally{setBusy(null);}
+ };
+ const action=async(id:string,actionName:"approve"|"reject"|"mark-sent",payload:Record<string,unknown>={})=>{
+   setBusy(id+actionName);setNotice("");
+   try{
+     const response=await fetch("/api/proposals/"+encodeURIComponent(id)+"/"+actionName,{
+       method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+     });
+     const data=await response.json().catch(()=>({}));
+     if(!response.ok)throw new Error(data.error||"A ação não foi concluída.");
+     await load();
+     const messages={approve:"Proposta aprovada. O envio continua manual.",reject:"Proposta rejeitada e arquivada.", "mark-sent":"Envio manual registrado no histórico."};
+     setNotice(messages[actionName]);
+   }catch(e){setNotice(e instanceof Error?e.message:"Falha ao executar ação.");}
+   finally{setBusy(null);}
+ };
+ const copy=async(value:string)=>{
+   try{await navigator.clipboard.writeText(value);setNotice("Texto da proposta copiado. Entre na plataforma e cole no formulário.");}
+   catch{setNotice("Não foi possível copiar automaticamente. Selecione e copie o texto da proposta.");}
+ };
+ const filtered=rows.filter(row=>(filterPlatform==="Todas"||row.platform===filterPlatform)&&(filterStatus==="Todas"||row.status===filterStatus));
+ const counts={
+   pending:rows.filter(x=>["Rascunho","Pendente de revisão"].includes(x.status)).length,
+   approved:rows.filter(x=>x.status==="Aprovada").length,
+   sent:rows.filter(x=>x.status==="Enviada manualmente").length,
+   rejected:rows.filter(x=>x.status==="Rejeitada").length
+ };
+ const tone=(status:string)=>status==="Aprovada"||status==="Enviada manualmente"?"green":status==="Pendente de revisão"||status==="Rascunho"?"gold":"neutral";
+ return <>
+   <Header kicker="WORKSPACE / CENTRAL COMERCIAL" title="Central de Propostas" desc="Oportunidades de múltiplas plataformas, rascunhos do Hermes e aprovação humana antes do envio." action={<Btn onClick={()=>{resetForm();setCreating(v=>!v);}}><Plus size={16}/> Nova proposta</Btn>}/>
+   <div className="stats-grid">
+     <Stat label="Aguardando revisão" value={String(counts.pending)} delta="Hermes + manual" foot="precisam da sua decisão" icon={FileText}/>
+     <Stat label="Aprovadas" value={String(counts.approved)} delta="Revisão humana" foot="prontas para envio manual" icon={Check}/>
+     <Stat label="Enviadas manualmente" value={String(counts.sent)} delta="Confirmadas por você" foot="histórico registrado" icon={Send}/>
+     <Stat label="Rejeitadas" value={String(counts.rejected)} delta="Sem envio" foot="fora da fila ativa" icon={BriefcaseBusiness}/>
+   </div>
+   <section className="proposal-flow-note">
+     <div className="proposal-flow-icon"><ShieldCheck size={18}/></div>
+     <div><strong>Você mantém o controle da conta.</strong><p>O Hermes prepara o texto e organiza a oportunidade. Você revisa, aprova, entra na plataforma e envia. O botão “Registrar envio” apenas registra que você já enviou; ele não acessa nem envia nada à plataforma.</p></div>
+   </section>
+   {creating&&<section className="panel proposal-form" data-testid="proposal-editor">
+     <div className="eyebrow gold-text">{editingId?"EDITAR PROPOSTA":"NOVO RASCUNHO"}</div>
+     <h2>{editingId?"Revisar conteúdo":"Preparar proposta"}</h2>
+     <label>Projeto / título<input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Nome do projeto"/></label>
+     <div className="proposal-form-grid">
+       <label>Plataforma<select value={platform} onChange={e=>{setPlatform(e.target.value);setOpportunityId("");}}>{["Workana","99Freelas","Upwork","Fiverr"].map(x=><option key={x}>{x}</option>)}</select></label>
+       <label>Orçamento proposto<input value={budget} onChange={e=>setBudget(e.target.value)} placeholder="Ex.: R$ 1.500"/></label>
+       <label>Prazo estimado (dias)<input type="number" min="1" max="365" value={estimatedDays} onChange={e=>setEstimatedDays(e.target.value)} placeholder="Ex.: 7"/></label>
+       <label>Oportunidade vinculada<select value={opportunityId} onChange={e=>setOpportunityId(e.target.value)}><option value="">Sem vínculo</option>{opportunities.filter(o=>o.platform===platform).map(o=><option key={o.id} value={String(o.id)}>{o.title}</option>)}</select></label>
+     </div>
+     <label>Texto da proposta<textarea value={content} onChange={e=>setContent(e.target.value)} rows={8} maxLength={20000} placeholder="Contexto, abordagem, entregáveis, prazo, orçamento e próximos passos..."/></label>
+     <div className="proposal-char-count">{content.length.toLocaleString("pt-BR")} / 20.000 caracteres</div>
+     <div className="modal-actions"><Btn outline onClick={resetForm}>Cancelar</Btn><Btn disabled={!title.trim()||busy==="save"} onClick={()=>void save()}>{busy==="save"?"Salvando…":"Salvar para revisão"} <ArrowRight size={15}/></Btn></div>
+   </section>}
+   <section className="panel proposal-queue">
+     <div className="proposal-queue-head"><div><div className="eyebrow">FILA MULTIPLATAFORMA</div><h2>Propostas e revisões</h2><p>Um histórico único, separado por origem e estado de aprovação.</p></div><div className="proposal-filters">
+       <select aria-label="Filtrar por plataforma" value={filterPlatform} onChange={e=>setFilterPlatform(e.target.value)}>{["Todas","Workana","99Freelas","Upwork","Fiverr"].map(x=><option key={x}>{x}</option>)}</select>
+       <select aria-label="Filtrar por estado" value={filterStatus} onChange={e=>setFilterStatus(e.target.value)}>{["Todas","Rascunho","Pendente de revisão","Aprovada","Enviada manualmente","Rejeitada"].map(x=><option key={x}>{x}</option>)}</select>
+     </div></div>
+     {filtered.length===0?<div className="empty-state">Nenhuma proposta neste filtro. Cadastre uma oportunidade ou peça ao Hermes para preparar um rascunho.</div>:<div className="proposal-list">
+       {filtered.map(row=><article className="proposal-item" key={row.id}>
+         <div className="proposal-item-top"><div className="proposal-platform"><Mark name={row.platform}/><strong>{row.platform}</strong><span>· {row.origin==="HERMES"?"Gerada pelo Hermes":"Cadastro manual"}</span></div><Badge tone={tone(row.status)}>{row.status}</Badge></div>
+         <div className="proposal-item-title"><div><h3>{row.title}</h3><span className="muted tiny">{row.opportunity?.title?"Oportunidade: "+row.opportunity.title:"Sem oportunidade vinculada"} · {row.createdAt?new Date(row.createdAt).toLocaleString("pt-BR"):""}</span></div><div className="proposal-item-meta">{row.budget&&<span>{row.budget}</span>}{row.estimatedDays&&<span>{row.estimatedDays} dias</span>}</div></div>
+         <div className="proposal-content">{row.content||"O rascunho ainda não possui texto. Edite antes de aprovar."}</div>
+         {row.rejectionReason&&<div className="proposal-rejection">Motivo registrado: {row.rejectionReason}</div>}
+         {row.opportunity?.url&&<a className="proposal-origin-link" href={row.opportunity.url} target="_blank" rel="noreferrer"><Link2 size={13}/> Abrir oportunidade na plataforma</a>}
+         <div className="proposal-actions">
+           {row.content&&<Btn outline onClick={()=>void copy(row.content)}><FileText size={14}/> Copiar proposta</Btn>}
+           {["Rascunho","Pendente de revisão","Aprovada"].includes(row.status)&&<Btn outline onClick={()=>beginEdit(row)}>Editar</Btn>}
+           {["Rascunho","Pendente de revisão"].includes(row.status)&&<Btn disabled={busy===row.id+"approve"} onClick={()=>void action(row.id,"approve")}>{busy===row.id+"approve"?"Aprovando…":"Aprovar conteúdo"} <Check size={14}/></Btn>}
+           {row.status==="Aprovada"&&<Btn disabled={busy===row.id+"mark-sent"} onClick={()=>{if(window.confirm("Confirma que você já entrou na "+row.platform+" e enviou esta proposta manualmente?"))void action(row.id,"mark-sent",{confirmManualSend:true});}}><Send size={14}/> Registrar envio manual</Btn>}
+           {["Rascunho","Pendente de revisão","Aprovada"].includes(row.status)&&<button className="proposal-reject-btn" onClick={()=>{if(window.confirm("Rejeitar esta proposta? Ela sairá da fila de revisão."))void action(row.id,"reject",{reason:"Rejeitada pelo proprietário durante a revisão."});}}>Rejeitar</button>}
+         </div>
+         {(row.approvedAt||row.sentAt)&&<div className="proposal-audit">{row.approvedAt&&<span>Aprovada em {new Date(row.approvedAt).toLocaleString("pt-BR")}</span>}{row.sentAt&&<span>Envio manual confirmado em {new Date(row.sentAt).toLocaleString("pt-BR")}</span>}</div>}
+       </article>)}
+     </div>}
+   </section>
+   {notice&&<div className="notice" role="status">{notice}</div>}
+ </>;
+}
 
 function Pipeline({items,onStatusChange}:{items:Opportunity[];onStatusChange:(id:string|number,status:string)=>Promise<void>}){const stages=["Nova","Em análise","Proposta enviada","Negociação","Ganho","Perdido"];return <><Header kicker="GESTÃO / CRM" title="Pipeline comercial" desc="Acompanhe oportunidades persistidas e atualize seu estágio comercial."/><div className="pipeline-grid">{stages.map(stage=>{const rows=items.filter(x=>x.status===stage);return <div className="pipeline-col" key={stage}><div className="pipeline-col-head"><strong>{stage}</strong><span>{rows.length}</span></div>{rows.map(row=><div className="pipeline-card" key={row.id}><div className="eyebrow">{row.platform.toUpperCase()}</div><strong>{row.title}</strong><p className="muted tiny">{row.budget} · {row.company}</p><div className="pipeline-card-foot"><span className="muted tiny">{row.posted}</span><select aria-label={"Alterar estágio de "+row.title} value={row.status} onChange={e=>void onStatusChange(row.id,e.target.value)}>{[...stages,"Perdido"].map(s=><option key={s}>{s}</option>)}</select></div></div>)}</div>})}</div>{items.length===0&&<div className="empty-state">Cadastre oportunidades para preencher o pipeline.</div>}</>}
 
