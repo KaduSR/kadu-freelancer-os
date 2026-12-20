@@ -43,13 +43,41 @@ model Opportunity {
   level       String   @default("A avaliar")
   url         String?
   description String?
+  dedupeKey   String?  @unique
+  importBatchId String?
+  importBatch ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   proposals   Proposal[]
 
+  @@index([importBatchId])
+
   @@index([platform])
   @@index([status])
   @@index([createdAt])
+}
+
+model ImportBatch {
+  id              String        @id @default(cuid())
+  fileName        String
+  fileType        String
+  status          String        @default("PREVIEW")
+  totalRows       Int
+  validRows       Int
+  invalidRows     Int
+  duplicateRows   Int
+  importedRows    Int           @default(0)
+  skippedDuplicates Int         @default(0)
+  previewData     Json
+  errors          Json
+  createdAt       DateTime      @default(now())
+  expiresAt       DateTime
+  committedAt     DateTime?
+  opportunities   Opportunity[]
+
+  @@index([createdAt])
+  @@index([status])
+  @@index([expiresAt])
 }
 
 model Proposal {
