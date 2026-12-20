@@ -152,3 +152,55 @@
 .import-security-note svg{flex:0 0 auto;color:#bda46a}
 @media(max-width:900px){.import-controls{grid-template-columns:1fr 1fr}.import-action{grid-column:1/-1}.import-action .btn{width:auto}}
 @media(max-width:640px){.import-panel{padding:15px}.import-head{align-items:flex-start}.import-controls{grid-template-columns:1fr}.import-action{grid-column:auto}.import-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.import-confirm{align-items:stretch;flex-direction:column}.import-confirm .btn{width:100%}.import-history-row{grid-template-columns:minmax(0,1fr) auto}.import-history-row .pill{grid-column:2;grid-row:1}.import-history-row .muted{grid-column:1}}
+
+/* Central de Propostas — approval queue and manual marketplace workflow */
+.proposal-flow-note{display:flex;align-items:flex-start;gap:12px;margin:0 0 17px;padding:14px 15px;border:1px solid rgba(117,183,141,.2);border-radius:8px;background:rgba(117,183,141,.045)}
+.proposal-flow-icon{width:34px;height:34px;flex:0 0 auto;display:grid;place-items:center;border:1px solid rgba(117,183,141,.2);border-radius:7px;color:#9ac7a5;background:rgba(117,183,141,.08)}
+.proposal-flow-note>div:nth-child(2){min-width:0}
+.proposal-flow-note strong{display:block;margin:1px 0 5px;color:#c9dec9;font-size:11px}
+.proposal-flow-note p{margin:0;color:#9baf9d;font-size:9px;line-height:1.65}
+.proposal-form{margin-bottom:17px;padding:20px}
+.proposal-form h2{margin:6px 0 15px;color:#ece5d9;font:600 21px var(--head)}
+.proposal-form>label,.proposal-form-grid label{display:grid;gap:7px;margin-bottom:12px;color:#c8c1b4;font-size:10px;font-weight:600}
+.proposal-form input,.proposal-form select,.proposal-form textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid #484437;border-radius:5px;background:#171714;color:#e7e0d4;font:10px var(--body);outline:none}
+.proposal-form textarea{resize:vertical;line-height:1.7}
+.proposal-form input:focus,.proposal-form select:focus,.proposal-form textarea:focus{border-color:rgba(215,168,60,.65);box-shadow:0 0 0 2px rgba(215,168,60,.08)}
+.proposal-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.proposal-char-count{margin:-5px 0 12px;text-align:right;color:#827d72;font:8px var(--mono)}
+.proposal-queue{padding:19px}
+.proposal-queue-head{display:flex;align-items:flex-end;justify-content:space-between;gap:15px;margin-bottom:17px}
+.proposal-queue-head h2{margin:5px 0;color:#ece5d9;font:600 21px var(--head)}
+.proposal-queue-head p{margin:0;color:#928c80;font-size:9px}
+.proposal-filters{display:flex;gap:8px}
+.proposal-filters select{max-width:170px;min-width:135px;border:1px solid var(--border);border-radius:5px;background:#171714;color:#cfc8b8;padding:8px;font-size:9px}
+.proposal-list{display:grid;gap:12px}
+.proposal-item{padding:16px;border:1px solid var(--border);border-radius:8px;background:rgba(18,18,16,.56)}
+.proposal-item-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.proposal-platform{display:flex;align-items:center;gap:7px;color:#cfc8b8;font-size:9px}
+.proposal-platform strong{color:#e7e0d4;font-size:10px}
+.proposal-platform>span:last-child{color:#827c71}
+.proposal-item-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:12px 0 10px}
+.proposal-item-title h3{margin:0 0 5px;color:#e9e3d8;font:600 18px/1.25 var(--head)}
+.proposal-item-meta{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.proposal-item-meta span{padding:5px 7px;border:1px solid rgba(193,176,135,.15);border-radius:4px;color:#c3bcae;font:8px var(--mono);white-space:nowrap}
+.proposal-content{max-height:190px;overflow:auto;white-space:pre-wrap;padding:12px 13px;border:1px solid rgba(193,176,135,.12);border-radius:6px;background:#171714;color:#bdb6a9;font-size:10px;line-height:1.7}
+.proposal-rejection{margin-top:9px;padding:9px 10px;border-radius:5px;background:rgba(193,176,135,.06);color:#c6bca8;font-size:9px}
+.proposal-origin-link{display:inline-flex;align-items:center;gap:6px;margin-top:11px;color:#d7b76c;text-decoration:none;font-size:9px}
+.proposal-origin-link:hover{text-decoration:underline}
+.proposal-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:13px}
+.proposal-actions .btn{min-height:32px;padding:7px 10px;font-size:9px}
+.proposal-reject-btn{padding:6px 9px;border:1px solid rgba(204,127,115,.25);border-radius:5px;background:transparent;color:#c99b91;font-size:9px}
+.proposal-reject-btn:hover{background:rgba(204,127,115,.07)}
+.proposal-audit{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(193,176,135,.1);color:#8fae94;font-size:8px}
+@media(max-width:850px){.proposal-queue-head{align-items:flex-start;flex-direction:column}.proposal-filters{width:100%}.proposal-filters select{max-width:none;flex:1}}
+@media(max-width:640px){.proposal-form,.proposal-queue{padding:14px}.proposal-form-grid{grid-template-columns:1fr;gap:0}.proposal-item-title{flex-direction:column}.proposal-item-meta{justify-content:flex-start}.proposal-actions{align-items:stretch}.proposal-actions .btn{flex:1}.proposal-flow-note{padding:11px}.proposal-filters{flex-direction:column}.proposal-filters select{width:100%}}
+
+/* Rich manual capture for source listings */
+.opportunity-capture-modal{width:min(680px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto}
+.capture-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.opportunity-capture-modal>label{display:grid;gap:7px;margin-bottom:12px;color:#c8c1b4;font-size:10px;font-weight:600}
+.opportunity-capture-modal input,.opportunity-capture-modal select,.opportunity-capture-modal textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid #484437;border-radius:5px;background:#171714;color:#e7e0d4;font:10px var(--body);outline:none}
+.opportunity-capture-modal textarea{resize:vertical;line-height:1.7}
+.opportunity-capture-modal input:focus,.opportunity-capture-modal select:focus,.opportunity-capture-modal textarea:focus{border-color:rgba(215,168,60,.65);box-shadow:0 0 0 2px rgba(215,168,60,.08)}
+.opportunity-description{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:9px 0;color:#aaa395;font-size:9px;line-height:1.6;white-space:pre-wrap}
+@media(max-width:640px){.capture-grid{grid-template-columns:1fr;gap:0}.opportunity-capture-modal{max-height:calc(100vh - 20px)}}

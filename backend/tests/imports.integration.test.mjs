@@ -106,6 +106,82 @@ test("CSV import preview, deduplication and commit are persistent and idempotent
     assert.ok(analysis.matchedSkills.includes("Node.js"));
     assert.ok(analysis.matchedSkills.includes("REST APIs"));
 
+    const proposalResponse = await fetch(baseUrl + "/api/proposals", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: JSON.stringify({
+        title: "Proposta de integração Node.js",
+        platform: "Workana",
+        content: "Olá! Posso desenvolver a integração Node.js com endpoints REST, validação, tratamento de erros e documentação técnica. O escopo será alinhado antes do início.",
+        budget: "R$ 2.000",
+        estimatedDays: 7,
+        opportunityId: opportunities[0].id
+      }),
+    });
+    if (proposalResponse.status !== 201) throw new Error("Proposal creation failed: " + await proposalResponse.text());
+    const proposal = await proposalResponse.json();
+    assert.equal(proposal.status, "Pendente de revisão");
+    assert.equal(proposal.origin, "MANUAL");
+
+    const prematureSend = await fetch(baseUrl + "/api/proposals/" + proposal.id + "/mark-sent", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: JSON.stringify({ confirmManualSend: true }),
+    });
+    assert.equal(prematureSend.status, 409, "Proposal must not be marked sent before human approval.");
+
+    const approvalResponse = await fetch(baseUrl + "/api/proposals/" + proposal.id + "/approve", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: JSON.stringify({ reviewNotes: "Texto revisado pelo proprietário." }),
+    });
+    if (approvalResponse.status !== 200) throw new Error("Proposal approval failed: " + await approvalResponse.text());
+    const approved = await approvalResponse.json();
+    assert.equal(approved.status, "Aprovada");
+    assert.ok(approved.approvedAt);
+
+    const editAfterApproval = await fetch(baseUrl + "/api/proposals/" + proposal.id, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: JSON.stringify({ content: approved.content + " Prazo e entregáveis sujeitos à confirmação." }),
+    });
+    assert.equal(editAfterApproval.status, 200);
+    const edited = await editAfterApproval.json();
+    assert.equal(edited.status, "Pendente de revisão", "Editing an approved proposal must revoke the prior approval.");
+    assert.equal(edited.approvedAt, null);
+
+    const reapprovalResponse = await fetch(baseUrl + "/api/proposals/" + proposal.id + "/approve", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: JSON.stringify({}),
+    });
+    if (reapprovalResponse.status !== 200) throw new Error("Reapproval failed: " + await reapprovalResponse.text());
+
+    const sendWithoutConfirmation = await fetch(baseUrl + "/api/proposals/" + proposal.id + "/mark-sent", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: JSON.stringify({}),
+    });
+    assert.equal(sendWithoutConfirmation.status, 400);
+
+    const sentResponse = await fetch(baseUrl + "/api/proposals/" + proposal.id + "/mark-sent", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: JSON.stringify({ confirmManualSend: true }),
+    });
+    if (sentResponse.status !== 200) throw new Error("Manual send registration failed: " + await sentResponse.text());
+    const sent = await sentResponse.json();
+    assert.equal(sent.status, "Enviada manualmente");
+    assert.ok(sent.sentAt);
+    assert.equal(sent.manualSendConfirmed, true);
+
+    const updatedOpportunitiesResponse = await fetch(baseUrl + "/api/opportunities", { headers: { cookie } });
+    assert.equal(updatedOpportunitiesResponse.status, 200);
+    const updatedOpportunities = await updatedOpportunitiesResponse.json();
+    const updatedOpportunity = updatedOpportunities.find(item => item.id === opportunities[0].id);
+    assert.ok(updatedOpportunity);
+    assert.equal(updatedOpportunity.status, "Proposta enviada");
+
     const historyResponse = await fetch(baseUrl + "/api/imports", { headers: { cookie } });
     assert.equal(historyResponse.status, 200);
     const history = await historyResponse.json();

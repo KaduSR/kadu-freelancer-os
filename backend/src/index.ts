@@ -666,36 +666,159 @@ app.post("/api/imports/:id/commit", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+
+const PROPOSAL_PLATFORMS = ["Workana", "99Freelas", "Upwork", "Fiverr"] as const;
+
 app.get("/api/proposals", async (_req, res, next) => {
   try {
-    const rows = await prisma.proposal.findMany({ include: { opportunity: { select: { title: true } } }, orderBy: { createdAt: "desc" }, take: 300 });
+    const rows = await prisma.proposal.findMany({
+      include: { opportunity: { select: { id: true, title: true, url: true, company: true, status: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 300
+    });
     res.json(rows);
-  } catch (error) {
-    next(error);
-  }
+  } catch (error) { next(error); }
 });
 
 app.post("/api/proposals", async (req, res, next) => {
   try {
     const title = String(req.body?.title || "").trim();
     const platform = String(req.body?.platform || "").trim();
-    if (!title || !platform) {
-      res.status(400).json({ error: "Informe título e plataforma." });
-      return;
+    const content = String(req.body?.content || "").trim();
+    const budget = req.body?.budget ? String(req.body.budget).trim().slice(0, 120) : null;
+    const opportunityId = req.body?.opportunityId ? String(req.body.opportunityId) : null;
+    const estimatedDays = Number.isInteger(req.body?.estimatedDays) && req.body.estimatedDays > 0
+      ? Math.min(Number(req.body.estimatedDays), 365) : null;
+    if (!title || title.length > 240 || !(PROPOSAL_PLATFORMS as readonly string[]).includes(platform)) {
+      res.status(400).json({ error: "Informe um título e uma plataforma válida." }); return;
+    }
+    if (content.length > 20000) {
+      res.status(400).json({ error: "A proposta excede o limite de 20.000 caracteres." }); return;
+    }
+    if (opportunityId) {
+      const opportunity = await prisma.opportunity.findUnique({ where: { id: opportunityId } });
+      if (!opportunity) { res.status(404).json({ error: "Oportunidade vinculada não encontrada." }); return; }
+      if (opportunity.platform !== platform) {
+        res.status(400).json({ error: "A plataforma da proposta precisa corresponder à oportunidade." }); return;
+      }
     }
     const row = await prisma.proposal.create({
       data: {
-        title: title.slice(0, 240),
-        platform: platform.slice(0, 50),
-        budget: req.body?.budget ? String(req.body.budget).slice(0, 120) : null,
-        content: String(req.body?.content || "").slice(0, 20000),
-        opportunityId: req.body?.opportunityId ? String(req.body.opportunityId) : null
-      }
+        title, platform, budget, content, opportunityId, estimatedDays,
+        status: content.length >= 30 ? "Pendente de revisão" : "Rascunho",
+        origin: "MANUAL"
+      },
+      include: { opportunity: { select: { id: true, title: true, url: true, company: true, status: true } } }
+    });
+    await prisma.notification.create({
+      data: { title: "Proposta preparada para revisão", body: row.title + " · " + row.platform }
     });
     res.status(201).json(row);
-  } catch (error) {
-    next(error);
-  }
+  } catch (error) { next(error); }
+});
+
+app.patch("/api/proposals/:id", async (req, res, next) => {
+  try {
+    const current = await prisma.proposal.findUnique({ where: { id: req.params.id } });
+    if (!current) { res.status(404).json({ error: "Proposta não encontrada." }); return; }
+    if (["Enviada manualmente", "Rejeitada"].includes(current.status)) {
+      res.status(409).json({ error: "Esta proposta não pode mais ser editada neste estado." }); return;
+    }
+    const data: Prisma.ProposalUpdateInput = {};
+    if (typeof req.body?.title === "string") {
+      const title = req.body.title.trim();
+      if (!title || title.length > 240) { res.status(400).json({ error: "Título inválido." }); return; }
+      data.title = title;
+    }
+    if (typeof req.body?.content === "string") {
+      if (req.body.content.length > 20000) { res.status(400).json({ error: "Conteúdo excede 20.000 caracteres." }); return; }
+      data.content = req.body.content;
+    }
+    if (typeof req.body?.budget === "string") data.budget = req.body.budget.slice(0, 120);
+    if (req.body?.estimatedDays === null) data.estimatedDays = null;
+    else if (Number.isInteger(req.body?.estimatedDays) && req.body.estimatedDays > 0 && req.body.estimatedDays <= 365) data.estimatedDays = req.body.estimatedDays;
+    if (typeof req.body?.reviewNotes === "string") data.reviewNotes = req.body.reviewNotes.slice(0, 2000);
+    const changesContent = typeof req.body?.content === "string" || typeof req.body?.title === "string" || typeof req.body?.budget === "string" || req.body?.estimatedDays !== undefined;
+    if (changesContent && current.status === "Aprovada") {
+      data.status = "Pendente de revisão";
+      data.approvedAt = null;
+      data.manualSendConfirmed = false;
+    }
+    const row = await prisma.proposal.update({
+      where: { id: current.id }, data,
+      include: { opportunity: { select: { id: true, title: true, url: true, company: true, status: true } } }
+    });
+    res.json(row);
+  } catch (error) { next(error); }
+});
+
+app.post("/api/proposals/:id/approve", async (req, res, next) => {
+  try {
+    const current = await prisma.proposal.findUnique({ where: { id: req.params.id } });
+    if (!current) { res.status(404).json({ error: "Proposta não encontrada." }); return; }
+    if (!["Rascunho", "Pendente de revisão"].includes(current.status)) {
+      res.status(409).json({ error: "Somente propostas em revisão podem ser aprovadas." }); return;
+    }
+    if (current.content.trim().length < 30) {
+      res.status(400).json({ error: "Revise o conteúdo: a proposta precisa ter pelo menos 30 caracteres." }); return;
+    }
+    const row = await prisma.proposal.update({
+      where: { id: current.id },
+      data: { status: "Aprovada", approvedAt: new Date(), reviewNotes: typeof req.body?.reviewNotes === "string" ? req.body.reviewNotes.slice(0, 2000) : current.reviewNotes, rejectionReason: null, rejectedAt: null },
+      include: { opportunity: { select: { id: true, title: true, url: true, company: true, status: true } } }
+    });
+    await prisma.notification.create({
+      data: { title: "Proposta aprovada por você", body: row.title + " · " + row.platform + ". O envio ainda é manual." }
+    });
+    res.json(row);
+  } catch (error) { next(error); }
+});
+
+app.post("/api/proposals/:id/reject", async (req, res, next) => {
+  try {
+    const current = await prisma.proposal.findUnique({ where: { id: req.params.id } });
+    if (!current) { res.status(404).json({ error: "Proposta não encontrada." }); return; }
+    if (["Enviada manualmente", "Rejeitada"].includes(current.status)) {
+      res.status(409).json({ error: "Esta proposta não pode ser rejeitada neste estado." }); return;
+    }
+    const reason = String(req.body?.reason || "").trim().slice(0, 1000);
+    const row = await prisma.proposal.update({
+      where: { id: current.id },
+      data: { status: "Rejeitada", rejectedAt: new Date(), rejectionReason: reason || null }
+    });
+    res.json(row);
+  } catch (error) { next(error); }
+});
+
+app.post("/api/proposals/:id/mark-sent", async (req, res, next) => {
+  try {
+    if (req.body?.confirmManualSend !== true) {
+      res.status(400).json({ error: "Confirme que você enviou a proposta manualmente na plataforma." }); return;
+    }
+    const current = await prisma.proposal.findUnique({ where: { id: req.params.id } });
+    if (!current) { res.status(404).json({ error: "Proposta não encontrada." }); return; }
+    if (current.status !== "Aprovada" || !current.approvedAt) {
+      res.status(409).json({ error: "A proposta precisa ser aprovada antes de registrar o envio manual." }); return;
+    }
+    const result = await prisma.$transaction(async tx => {
+      const claimed = await tx.proposal.updateMany({
+        where: { id: current.id, status: "Aprovada", approvedAt: { not: null } },
+        data: { status: "Enviada manualmente", sentAt: new Date(), manualSendConfirmed: true }
+      });
+      if (claimed.count !== 1) return null;
+      const updated = await tx.proposal.findUnique({ where: { id: current.id }, include: { opportunity: true } });
+      if (!updated) throw new Error("Proposal disappeared during manual-send registration.");
+      if (updated.opportunityId) {
+        await tx.opportunity.update({ where: { id: updated.opportunityId }, data: { status: "Proposta enviada" } });
+      }
+      await tx.notification.create({
+        data: { title: "Envio manual registrado", body: updated.title + " · " + updated.platform }
+      });
+      return updated;
+    });
+    if (!result) { res.status(409).json({ error: "A aprovação foi alterada. Revise a proposta novamente." }); return; }
+    res.json(result);
+  } catch (error) { next(error); }
 });
 
 app.get("/api/notifications", async (_req, res, next) => {
@@ -718,6 +841,27 @@ function createMcpServer(): McpServer {
       orderBy: { createdAt: "desc" },
       take: limit ?? 30,
       select: { id: true, title: true, company: true, platform: true, budget: true, fit: true, status: true, skills: true, url: true, description: true, createdAt: true }
+    });
+    return { content: [{ type: "text", text: JSON.stringify(rows) }] };
+  });
+
+  server.registerTool("list_opportunities_for_proposal", {
+    description: "List open workspace opportunities that do not yet have an active proposal draft. Read-only; does not access external marketplaces.",
+    inputSchema: { limit: z.number().int().min(1).max(100).optional() }
+  }, async ({ limit }) => {
+    const rows = await prisma.opportunity.findMany({
+      where: {
+        status: { notIn: ["Proposta enviada", "Ganho", "Perdido"] },
+        proposals: {
+          none: { status: { in: ["Rascunho", "Pendente de revisão", "Aprovada", "Enviada manualmente"] } }
+        }
+      },
+      orderBy: [{ fit: "desc" }, { createdAt: "desc" }],
+      take: limit ?? 30,
+      select: {
+        id: true, title: true, company: true, platform: true, budget: true,
+        fit: true, status: true, skills: true, url: true, description: true, createdAt: true
+      }
     });
     return { content: [{ type: "text", text: JSON.stringify(rows) }] };
   });
@@ -755,17 +899,42 @@ function createMcpServer(): McpServer {
   });
 
   server.registerTool("create_proposal_draft", {
-    description: "Create a proposal draft for owner review. This tool never sends a proposal to a marketplace.",
+    description: "Create a tailored proposal draft for owner review using only verified freelancer-profile facts and the linked opportunity context. Never invent experience, certifications, portfolio items, budget or delivery dates. This tool never approves or sends a proposal to a marketplace.",
     inputSchema: {
       title: z.string().min(1).max(240),
       platform: z.enum(["Workana", "99Freelas", "Upwork", "Fiverr"]),
       content: z.string().max(20000),
       budget: z.string().max(120).optional(),
-      opportunityId: z.string().optional()
+      opportunityId: z.string().optional(),
+      estimatedDays: z.number().int().min(1).max(365).optional()
     }
-  }, async ({ title, platform, content, budget, opportunityId }) => {
+  }, async ({ title, platform, content, budget, opportunityId, estimatedDays }) => {
+    if (opportunityId) {
+      const opportunity = await prisma.opportunity.findUnique({ where: { id: opportunityId } });
+      if (!opportunity) {
+        return { content: [{ type: "text", text: "Opportunity not found." }] };
+      }
+      if (opportunity.platform !== platform) {
+        return { content: [{ type: "text", text: "Proposal platform must match the linked opportunity." }] };
+      }
+      const existing = await prisma.proposal.findFirst({
+        where: {
+          opportunityId,
+          status: { in: ["Rascunho", "Pendente de revisão", "Aprovada", "Enviada manualmente"] }
+        },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, title: true, status: true, platform: true }
+      });
+      if (existing) {
+        return { content: [{ type: "text", text: JSON.stringify({ ...existing, alreadyExists: true }) }] };
+      }
+    }
     const row = await prisma.proposal.create({
-      data: { title, platform, content, budget, opportunityId }
+      data: {
+        title, platform, content, budget, opportunityId, estimatedDays,
+        origin: "HERMES",
+        status: content.trim().length >= 30 ? "Pendente de revisão" : "Rascunho"
+      }
     });
     await prisma.notification.create({
       data: { title: "Novo rascunho criado pelo Hermes", body: row.title }
@@ -777,7 +946,7 @@ function createMcpServer(): McpServer {
     description: "Update an opportunity pipeline status. Does not contact a client or marketplace.",
     inputSchema: {
       id: z.string().min(1),
-      status: z.enum(["Nova", "Em análise", "Proposta enviada", "Negociação", "Ganho", "Perdido"])
+      status: z.enum(["Nova", "Em análise", "Negociação", "Ganho", "Perdido"])
     }
   }, async ({ id, status }) => {
     const row = await prisma.opportunity.update({ where: { id }, data: { status } });

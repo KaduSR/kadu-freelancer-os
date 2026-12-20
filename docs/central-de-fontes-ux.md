@@ -53,3 +53,10 @@ Não iniciar migrations, endpoints ou conectores antes de aprovar esta tela e o 
 - [ ] A tela é utilizável em desktop e mobile.
 - [ ] O fluxo Capturar → Validar → Avaliar → Preparar está compreensível.
 - [ ] A aprovação visual foi registrada antes de iniciar backend.
+
+## Política de contas e sessões
+
+- O usuário entra nas plataformas diretamente no navegador.
+- O Kadu Freelancer OS não pede cookies de sessão e não automatiza leitura de páginas autenticadas sem autorização específica.
+- Workana e Fiverr restringem coleta automatizada; Upwork restringe cookies em scripts e monitoramento contínuo de conteúdo; 99Freelas permanece manual até confirmação formal.
+- A centralização se dá por cadastro manual/importação e por APIs oficiais, quando aprovadas.

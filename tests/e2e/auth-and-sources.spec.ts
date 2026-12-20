@@ -139,3 +139,100 @@ test.describe("Importação CSV/JSON", () => {
     await expect(page.getByRole("status")).toContainText("1 oportunidades importadas");
   });
 });
+
+test.describe("Central de Propostas com aprovação humana", () => {
+  test("aprova uma proposta e registra o envio somente após confirmação", async ({ page }) => {
+    await enterWorkspace(page);
+    let currentStatus = "Pendente de revisão";
+    const proposal = {
+      id: "proposal-e2e-1",
+      title: "Integração Node.js",
+      platform: "Workana",
+      status: currentStatus,
+      budget: "R$ 2.000",
+      content: "Olá! Posso desenvolver a integração Node.js com API REST, validação, tratamento de erros e documentação técnica.",
+      origin: "HERMES",
+      estimatedDays: 7,
+      createdAt: "2026-12-20T12:00:00.000Z",
+      approvedAt: null,
+      sentAt: null,
+      manualSendConfirmed: false,
+      opportunity: { id: "opportunity-e2e-1", title: "Integração Node.js", url: "https://example.test/job", company: "Cliente A" }
+    };
+
+    await page.route("**/api/proposals", async route => {
+      if (route.request().method() === "GET") {
+        await route.fulfill(jsonResponse([{ ...proposal, status: currentStatus }]));
+      } else {
+        await route.fulfill(jsonResponse({ error: "Method not allowed" }, 405));
+      }
+    });
+    await page.route("**/api/proposals/proposal-e2e-1/approve", async route => {
+      currentStatus = "Aprovada";
+      await route.fulfill(jsonResponse({ ...proposal, status: currentStatus, approvedAt: "2026-12-20T12:10:00.000Z" }));
+    });
+    await page.route("**/api/proposals/proposal-e2e-1/mark-sent", async route => {
+      const body = route.request().postDataJSON();
+      expect(body.confirmManualSend).toBe(true);
+      currentStatus = "Enviada manualmente";
+      await route.fulfill(jsonResponse({ ...proposal, status: currentStatus, sentAt: "2026-12-20T12:20:00.000Z", manualSendConfirmed: true }));
+    });
+
+    await page.getByRole("button", { name: "Propostas" }).click();
+    await expect(page.getByRole("heading", { name: "Central de Propostas" })).toBeVisible();
+    await expect(page.locator(".proposal-item").getByText("Pendente de revisão")).toBeVisible();
+
+    await page.getByRole("button", { name: /Aprovar conteúdo/ }).click();
+    await expect(page.locator(".proposal-item").getByText("Aprovada", { exact: true })).toBeVisible();
+
+    page.on("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: /Registrar envio manual/ }).click();
+    await expect(page.locator(".proposal-item").getByText("Enviada manualmente", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Envio manual registrado no histórico/)).toBeVisible();
+  });
+});
+
+test.describe("Captura manual detalhada", () => {
+  test("salva descrição, cliente e competências da oportunidade", async ({ page }) => {
+    await enterWorkspace(page);
+    await page.route("**/api/opportunities", async route => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON();
+        expect(body.title).toBe("API de pagamentos Node.js");
+        expect(body.platform).toBe("Workana");
+        expect(body.company).toBe("Cliente A");
+        expect(body.description).toContain("gateway de pagamentos");
+        expect(body.skills).toEqual(["Node.js", "REST API", "PostgreSQL"]);
+        await route.fulfill(jsonResponse({
+          id: "manual-opportunity-1",
+          title: body.title,
+          platform: body.platform,
+          company: body.company,
+          budget: body.budget,
+          url: body.url,
+          description: body.description,
+          skills: body.skills,
+          status: "Nova",
+          fit: null,
+          posted: "agora",
+          level: "A avaliar"
+        }, 201));
+      } else {
+        await route.fulfill(jsonResponse([]));
+      }
+    });
+
+    await page.getByRole("button", { name: "Oportunidades" }).click();
+    await page.getByRole("button", { name: "Adicionar" }).click();
+    await page.getByLabel("Título do projeto").fill("API de pagamentos Node.js");
+    await page.getByLabel("Cliente / empresa").fill("Cliente A");
+    await page.getByLabel("Orçamento informado").fill("R$ 2.000");
+    await page.getByLabel("URL da oportunidade").fill("https://example.test/payments");
+    await page.getByLabel("Descrição e requisitos").fill("Integrar gateway de pagamentos com webhook, conciliação e logs.");
+    await page.getByLabel("Competências exigidas").fill("Node.js, REST API, PostgreSQL");
+    await page.getByRole("button", { name: "Salvar oportunidade" }).click();
+
+    await expect(page.getByRole("heading", { name: "API de pagamentos Node.js" })).toBeVisible();
+    await expect(page.getByText("Integrar gateway de pagamentos com webhook, conciliação e logs.")).toBeVisible();
+  });
+});
