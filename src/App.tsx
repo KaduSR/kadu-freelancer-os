@@ -28,13 +28,96 @@ function Pipeline({items,onStatusChange}:{items:Opportunity[];onStatusChange:(id
 
 function Pricing(){const [hours,setHours]=useState("20"),[rate,setRate]=useState("50"),[fee,setFee]=useState("10");const gross=Number(hours||0)*Number(rate||0),net=gross*(1-Number(fee||0)/100);return <><Header kicker="GESTÃO / RENTABILIDADE" title="Precificação" desc="Simule valores, taxas e receita líquida antes de enviar uma proposta."/><div className="pricing-grid"><section className="panel price-form"><div className="eyebrow">SIMULADOR DE PROJETO</div><h2>Monte seu orçamento</h2><label>Horas estimadas<input type="number" min="1" value={hours} onChange={e=>setHours(e.target.value)}/></label><label>Valor por hora (R$)<input type="number" min="1" value={rate} onChange={e=>setRate(e.target.value)}/></label><label>Taxa da plataforma (%)<input type="number" min="0" max="100" value={fee} onChange={e=>setFee(e.target.value)}/></label><div className="notice"><ShieldCheck size={16}/> Taxas editáveis. Confirme a comissão real da plataforma.</div></section><section className="panel price-result"><div className="eyebrow">RESUMO FINANCEIRO</div><h2>Seu cenário</h2><div className="price-line"><span>Valor bruto</span><strong>R$ {gross.toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div><div className="price-line"><span>Comissão estimada</span><strong>− R$ {(gross-net).toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div><div className="price-total"><span>Receita líquida estimada</span><strong>R$ {net.toLocaleString("pt-BR",{minimumFractionDigits:2})}</strong></div><p className="muted tiny">Não inclui impostos, custos operacionais ou retrabalho.</p></section></div></>}
 function Profile(){return <><Header kicker="CONFIGURAÇÃO / IDENTIDADE" title="Perfil profissional" desc="Base factual usada pela IA para avaliar oportunidades e gerar propostas." action={<Btn outline>Editar perfil</Btn>}/><div className="profile-grid"><section className="panel profile-card"><div className="profile-avatar">KR</div><h2>Kadu Ribeiro</h2><p className="muted">Software Developer · Full Stack & AI Integration</p><div className="profile-tags">{["React","TypeScript","Node.js","PostgreSQL","APIs REST","Gemini"].map(x=><span key={x}>{x}</span>)}</div><div className="profile-links"><a href="https://kadudev.com" target="_blank" rel="noreferrer"><Globe2 size={15}/> kadudev.com</a><a href="https://github.com/KaduSR" target="_blank" rel="noreferrer"><Link2 size={15}/> GitHub</a></div></section><section className="panel profile-details"><div className="eyebrow">DADOS PARA A IA</div>{[["Experiência prática","Projetos Full Stack e integrações"],["Idioma","Inglês básico (A1)"],["Valor/hora de referência","R$ 50,00"],["Disponibilidade","A configurar"]].map(([a,b])=><div className="detail-row" key={a}><span>{a}</span><strong>{b}</strong></div>)}<div className="notice"><ShieldCheck size={16}/> A IA deverá usar somente experiências comprovadas no currículo e nos projetos cadastrados.</div></section></div></>}
+
+type ImportPreviewData = {
+  id: string; fileName: string; status: string; totalRows: number; validRows: number;
+  invalidRows: number; duplicateRows: number;
+  preview: Array<{rowNumber:number;state:"READY"|"DUPLICATE"|"INVALID";data?:{title:string;platform:string;company:string;budget:string};reason?:string}>;
+};
+type ImportHistoryItem = {
+  id:string;fileName:string;status:string;totalRows:number;validRows:number;invalidRows:number;
+  duplicateRows:number;importedRows:number;createdAt:string;committedAt?:string|null;
+};
+function ImportTool(){
+  const [file,setFile]=useState<File|null>(null);
+  const [defaultPlatform,setDefaultPlatform]=useState("Workana");
+  const [preview,setPreview]=useState<ImportPreviewData|null>(null);
+  const [history,setHistory]=useState<ImportHistoryItem[]>([]);
+  const [busy,setBusy]=useState<"preview"|"commit"|null>(null);
+  const [error,setError]=useState("");
+  const [message,setMessage]=useState("");
+  const refreshHistory=async()=>{
+    const response=await fetch("/api/imports",{credentials:"same-origin"});
+    if(!response.ok)throw new Error("Não foi possível carregar o histórico de importações.");
+    setHistory(await response.json());
+  };
+  useEffect(()=>{void refreshHistory().catch(e=>setError(e instanceof Error?e.message:"Falha ao carregar histórico."));},[]);
+  const generatePreview=async()=>{
+    if(!file){setError("Selecione um arquivo CSV ou JSON.");return;}
+    setError("");setMessage("");setPreview(null);
+    if(file.size>1_500_000){setError("O arquivo excede o limite de 1,5 MB.");return;}
+    setBusy("preview");
+    try{
+      const content=await file.text();
+      const response=await fetch("/api/imports/preview",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({fileName:file.name,content,defaultPlatform})});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||"Não foi possível validar o arquivo.");
+      setPreview(data as ImportPreviewData);
+    }catch(e){setError(e instanceof Error?e.message:"Falha ao gerar prévia.");}
+    finally{setBusy(null);}
+  };
+  const confirmImport=async()=>{
+    if(!preview)return;
+    setError("");setMessage("");setBusy("commit");
+    try{
+      const response=await fetch("/api/imports/"+encodeURIComponent(preview.id)+"/commit",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error||"A importação não foi concluída.");
+      setMessage(data.importedRows+" oportunidades importadas; "+data.duplicateRows+" duplicadas e "+data.invalidRows+" inválidas.");
+      setPreview(null);setFile(null);
+      const input=document.getElementById("opportunity-import-file") as HTMLInputElement|null;
+      if(input)input.value="";
+      await refreshHistory();
+    }catch(e){setError(e instanceof Error?e.message:"Falha ao confirmar importação.");}
+    finally{setBusy(null);}
+  };
+  return <section className="panel import-panel">
+    <div className="import-head"><div><div className="eyebrow gold-text">IMPORTAÇÃO DISPONÍVEL</div><h2>Importar oportunidades</h2><p>Envie um CSV ou JSON. O sistema valida e mostra uma prévia antes de gravar.</p></div><Badge tone="green">Ativo</Badge></div>
+    <div className="import-controls">
+      <label className="import-control"><span>Arquivo CSV ou JSON</span><input id="opportunity-import-file" type="file" accept=".csv,.json,text/csv,application/json" onChange={e=>{setFile(e.target.files?.[0]??null);setPreview(null);setError("");setMessage("");}}/><small>{file?file.name+" · "+Math.ceil(file.size/1024)+" KB":"Máximo 1,5 MB e 500 registros por arquivo."}</small></label>
+      <label className="import-control"><span>Plataforma padrão</span><select value={defaultPlatform} onChange={e=>setDefaultPlatform(e.target.value)}>{["Workana","99Freelas","Upwork","Fiverr","Direto","Outro"].map(item=><option key={item}>{item}</option>)}</select><small>Usada quando a coluna plataforma não existir.</small></label>
+      <div className="import-control import-action"><span>Etapa de validação</span><button className="btn btn-primary" onClick={()=>void generatePreview()} disabled={!file||busy!==null}>{busy==="preview"?"Validando arquivo…":"Gerar prévia"} <ArrowRight size={15}/></button></div>
+    </div>
+    {error&&<div className="import-feedback error" role="alert">{error}</div>}
+    {message&&<div className="import-feedback success" role="status"><Check size={15}/>{message}</div>}
+    {preview&&<div className="import-preview" data-testid="import-preview">
+      <div className="import-preview-head"><div><div className="eyebrow">PRÉVIA · {preview.fileName}</div><strong>Revise antes de importar</strong></div><button className="source-detail-trigger" onClick={()=>setPreview(null)}>Cancelar prévia</button></div>
+      <div className="import-summary">
+        <div><strong>{preview.totalRows}</strong><span>Total</span></div>
+        <div className="ready"><strong>{preview.validRows}</strong><span>Prontas</span></div>
+        <div className="duplicate"><strong>{preview.duplicateRows}</strong><span>Duplicadas</span></div>
+        <div className="invalid"><strong>{preview.invalidRows}</strong><span>Inválidas</span></div>
+      </div>
+      <div className="import-table-wrap"><table className="import-table"><thead><tr><th>LINHA</th><th>OPORTUNIDADE</th><th>PLATAFORMA</th><th>RESULTADO</th><th>DETALHE</th></tr></thead><tbody>
+        {preview.preview.map(row=><tr key={row.rowNumber}><td>{row.rowNumber}</td><td>{row.data?.title||"—"}</td><td>{row.data?.platform||"—"}</td><td><Badge tone={row.state==="READY"?"green":row.state==="DUPLICATE"?"gold":"neutral"}>{row.state==="READY"?"Pronta":row.state==="DUPLICATE"?"Duplicada":"Inválida"}</Badge></td><td>{row.reason||"Será importada"}</td></tr>)}
+      </tbody></table></div>
+      {preview.totalRows>preview.preview.length&&<p className="muted tiny">Exibindo as primeiras {preview.preview.length} linhas. O resumo considera todas as {preview.totalRows} linhas.</p>}
+      <div className="import-confirm"><span className="muted tiny">Somente registros válidos e não duplicados serão gravados.</span><button className="btn btn-primary" onClick={()=>void confirmImport()} disabled={busy!==null||preview.validRows===0}>{busy==="commit"?"Importando…":"Confirmar importação"} <Check size={15}/></button></div>
+    </div>}
+    <div className="import-history"><div className="import-history-head"><div><div className="eyebrow">HISTÓRICO</div><strong>Importações recentes</strong></div><button className="source-detail-trigger" onClick={()=>void refreshHistory()}>Atualizar <ArrowUpRight size={13}/></button></div>
+      {history.length===0?<p className="muted tiny">Nenhum arquivo importado ainda.</p>:history.slice(0,6).map(item=><div className="import-history-row" key={item.id}><span className="import-history-file"><FileText size={15}/>{item.fileName}</span><span className="muted tiny">{item.importedRows} importadas / {item.totalRows} linhas</span><Badge tone={item.status==="COMMITTED"?"green":"neutral"}>{item.status==="COMMITTED"?"Concluída":item.status}</Badge></div>)}
+    </div>
+    <p className="import-security-note"><ShieldCheck size={14}/> Arquivos são processados pelo backend. A prévia expira em 24 horas; URLs são apenas armazenadas, nunca acessadas pelo importador.</p>
+  </section>;
+}
+
 function Integrations({navigate}:{navigate:(v:View)=>void}){
   const [filter,setFilter]=useState<"all"|"direct"|"api"|"browser">("all");
   const [expanded,setExpanded]=useState<string|null>(null);
   const [showPolicy,setShowPolicy]=useState(false);
   const sources=[
     {id:"manual",title:"Cadastro manual",category:"direct",channel:"Workspace",status:"Disponível",tone:"green",icon:"manual",summary:"Registre oportunidades que você encontrou e quer avaliar.",detail:"Use Oportunidades → Adicionar. Os campos informados entram no seu Workspace; a análise e a proposta são etapas posteriores."},
-    {id:"csv",title:"Importação CSV / JSON",category:"direct",channel:"Arquivo estruturado",status:"Próxima etapa",tone:"gold",icon:"file",summary:"Traga listas de oportunidades de arquivos exportados ou preparados por você.",detail:"A próxima entrega terá mapeamento de colunas, prévia, validação, detecção de duplicidades e confirmação antes de gravar. A importação ainda não está habilitada nesta versão."},
+    {id:"csv",title:"Importação CSV / JSON",category:"direct",channel:"Arquivo estruturado",status:"Ativo",tone:"green",icon:"file",summary:"Importe listas CSV/JSON com prévia, validação e deduplicação no backend.",detail:"Envie um arquivo na área Importar oportunidades. O backend normaliza os campos, identifica duplicidades e grava apenas registros válidos após sua confirmação."},
     {id:"workana",title:"Workana",category:"direct",channel:"Entrada manual",status:"Manual",tone:"gold",icon:"workana",summary:"Cadastre manualmente oportunidades encontradas na plataforma.",detail:"Não haverá coleta automatizada sem autorização escrita da Workana. Use os dados que você pode legitimamente registrar e mantenha o link original para consulta."},
     {id:"99freelas",title:"99Freelas",category:"direct",channel:"Entrada manual",status:"Manual",tone:"gold",icon:"99freelas",summary:"Mantenha oportunidades encontradas no 99Freelas dentro do mesmo pipeline.",detail:"Até existir confirmação formal sobre o método de automação, a entrada permanece manual ou por arquivo disponibilizado legitimamente."},
     {id:"upwork",title:"Upwork API",category:"api",channel:"API oficial",status:"Aguardando aprovação",tone:"neutral",icon:"api",summary:"Integração futura condicionada à aprovação do aplicativo e aos escopos concedidos.",detail:"Nenhuma credencial será solicitada nesta tela. A integração só será ativada depois de obter acesso oficial, definir OAuth e revisar os escopos permitidos."},
@@ -54,11 +137,11 @@ function Integrations({navigate}:{navigate:(v:View)=>void}){
     <Header kicker="INGESTÃO / ORIGENS" title="Central de Fontes" desc="Controle como as oportunidades entram no Workspace e quais integrações podem operar." action={<Btn outline onClick={()=>setShowPolicy(v=>!v)}><ShieldCheck size={15}/> Regras de entrada</Btn>}/>
     <div className="source-overview" data-testid="source-center">
       <article className="source-overview-card"><span className="eyebrow">DISPONÍVEL AGORA</span><strong>Cadastro manual</strong><p>Entrada direta no Workspace.</p><Badge tone="green">Ativo</Badge></article>
-      <article className="source-overview-card"><span className="eyebrow">PRÓXIMA ENTREGA</span><strong>CSV / JSON</strong><p>Importação com prévia e validação.</p><Badge tone="gold">Em preparação</Badge></article>
+      <article className="source-overview-card"><span className="eyebrow">PRÓXIMA ENTREGA</span><strong>CSV / JSON</strong><p>Prévia, validação e deduplicação.</p><Badge tone="green">Ativo</Badge></article>
       <article className="source-overview-card"><span className="eyebrow">INTEGRAÇÕES API</span><strong>2 conectores pendentes</strong><p>Dependem de acesso oficial e escopos.</p><Badge tone="neutral">Não conectados</Badge></article>
       <article className="source-overview-card"><span className="eyebrow">PLAYWRIGHT EXTERNO</span><strong>Bloqueado por padrão</strong><p>Somente com autorização documentada.</p><Badge tone="neutral">Desabilitado</Badge></article>
     </div>
-    {showPolicy&&<section className="source-policy" role="status"><div className="source-policy-icon"><ShieldCheck size={19}/></div><div><strong>Política de coleta do Kadu Freelancer OS</strong><p>O sistema não faz scraping de marketplaces sem autorização expressa. Não contorna login, CAPTCHA, paywall ou mecanismos anti-bot. Playwright começa como ferramenta de teste do seu próprio Workspace; APIs só entram após aprovação e escopos documentados.</p></div><button className="icon-btn" aria-label="Fechar regras" onClick={()=>setShowPolicy(false)}><X size={16}/></button></section>}
+    <ImportTool/>\n    {showPolicy&&<section className="source-policy" role="status"><div className="source-policy-icon"><ShieldCheck size={19}/></div><div><strong>Política de coleta do Kadu Freelancer OS</strong><p>O sistema não faz scraping de marketplaces sem autorização expressa. Não contorna login, CAPTCHA, paywall ou mecanismos anti-bot. Playwright começa como ferramenta de teste do seu próprio Workspace; APIs só entram após aprovação e escopos documentados.</p></div><button className="icon-btn" aria-label="Fechar regras" onClick={()=>setShowPolicy(false)}><X size={16}/></button></section>}
     <div className="source-section-head"><div><div className="eyebrow">CATÁLOGO DE ENTRADAS</div><h2>Fontes cadastradas</h2><p>Estados atuais e método de entrada previsto para cada origem.</p></div><span className="source-count">{visibleSources.length} fontes</span></div>
     <div className="source-filters" role="group" aria-label="Filtrar fontes">
       {([{id:"all",label:"Todas"},{id:"direct",label:"Manual e arquivos"},{id:"api",label:"APIs oficiais"},{id:"browser",label:"Navegador"}] as const).map(option=><button key={option.id} type="button" className={"source-filter "+(filter===option.id?"active":"")} aria-pressed={filter===option.id} onClick={()=>setFilter(option.id)}>{option.label}</button>)}
@@ -89,7 +172,7 @@ function Integrations({navigate}:{navigate:(v:View)=>void}){
       </div>
       <div className="source-human-review"><ShieldCheck size={16}/><span>Você revisa a oportunidade e aprova a proposta. O envio para o marketplace continua manual.</span></div>
     </section>
-    <div className="source-footer-note"><LockKeyhole size={14}/><span>Prévia de interface: nesta etapa, fontes e estados são informativos. Não há coleta externa, conexão OAuth ou importação ativa nesta tela.</span></div>
+    <div className="source-footer-note"><LockKeyhole size={14}/><span>Importação CSV/JSON está habilitada. APIs externas e automação de navegador continuam desativadas até autorização expressa.</span></div>
   </>;
 }
 function Settings(){const [currentPassword,setCurrentPassword]=useState(""),[newPassword,setNewPassword]=useState(""),[confirmPassword,setConfirmPassword]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);const changePassword=async(e:React.FormEvent)=>{e.preventDefault();setNotice("");if(newPassword!==confirmPassword){setNotice("As novas senhas não coincidem.");return;}if(newPassword.length<14){setNotice("Use pelo menos 14 caracteres.");return;}setBusy(true);try{const r=await fetch("/api/auth/change-password",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({currentPassword,newPassword})});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||"Não foi possível alterar a senha.");setNotice("Senha alterada. Faça login novamente.");window.setTimeout(()=>window.location.replace("/login"),1200);}catch(e){setNotice(e instanceof Error?e.message:"Falha ao alterar senha.");}finally{setBusy(false);}};return <><Header kicker="SISTEMA / PREFERÊNCIAS" title="Configurações" desc="Preferências e controles da conta proprietária."/><section className="panel settings-list">{[["Moeda padrão","BRL · Real brasileiro"],["Idioma da interface","Português (Brasil)"],["Banco de dados","PostgreSQL · persistência ativa"],["Notificações","Somente no dashboard"],["Privacidade","Single-user · sem cadastro público"],["Sessão","Cookie HttpOnly + Secure + SameSite=Strict"]].map(([a,b])=><div className="detail-row" key={a}><span>{a}</span><strong>{b}</strong></div>)}</section><section className="panel settings-security"><div><div className="eyebrow gold-text">SEGURANÇA DA CONTA</div><h2>Alterar senha</h2><p className="muted">A senha é armazenada como hash Argon2id. A troca encerra as sessões existentes.</p><form className="security-form" onSubmit={changePassword}><label>Senha atual<input type="password" autoComplete="current-password" value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} required/></label><label>Nova senha (mínimo 14 caracteres)<input type="password" autoComplete="new-password" minLength={14} value={newPassword} onChange={e=>setNewPassword(e.target.value)} required/></label><label>Confirmar nova senha<input type="password" autoComplete="new-password" minLength={14} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required/></label><Btn disabled={busy}>{busy?"Salvando…":"Atualizar senha"}</Btn></form>{notice&&<div className="notice">{notice}</div>}</div></section></>}
