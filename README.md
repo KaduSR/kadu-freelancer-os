@@ -33,12 +33,23 @@ Requires Node.js 22 or later.
 
 ## Deploy
 
-The GitHub Actions workflow builds and publishes the frontend image to GHCR on changes to main. Before VPS deployment:
-1. Inspect the current Traefik Compose configuration and network.
-2. Confirm the Traefik certificate resolver name.
-3. Make the GHCR package publicly pullable or configure private registry authentication on the VPS.
-4. Add the freelancer.kadudev.com DNS A record in the authoritative Cloudflare zone.
-5. Deploy with the existing Traefik instance without replacing its project.
+The GitHub Actions workflow builds and publishes the frontend image to GHCR on changes to main.
+
+Before the Hostinger VPS can pull the image anonymously, change the package visibility to **Public** in GitHub:
+1. Open https://github.com/users/KaduSR/packages/container/package/kadu-freelancer-os
+2. Open **Package settings**.
+3. In **Danger Zone**, choose **Change visibility** → **Public**.
+4. Confirm the change.
+
+Then confirm the DNS A record in the authoritative Cloudflare zone:
+- Name: freelancer
+- Type: A
+- Content: 187.77.230.183
+- Proxy: DNS only during initial certificate issuance
+
+The Hostinger Traefik defaults for this VPS template use the shared `traefik-proxy` Docker network and the `letsencrypt` certificate resolver. See `deploy/docker-compose.yml`.
+
+Deploy as a separate Compose project; do not replace the existing Traefik project.
 
 ## Roadmap
 
