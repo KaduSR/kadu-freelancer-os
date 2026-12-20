@@ -1,0 +1,65 @@
+name: Deploy Kadu Freelancer OS to Hostinger
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Digite DEPLOY para atualizar o ambiente de produção"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kadu-freelancer-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirm == 'DEPLOY' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Validate deployment secrets
+        shell: bash
+        env:
+          HOSTINGER_API_KEY: ${{ secrets.HOSTINGER_API_KEY }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          OWNER_SETUP_TOKEN: ${{ secrets.OWNER_SETUP_TOKEN }}
+          MCP_API_TOKEN: ${{ secrets.MCP_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          for name in HOSTINGER_API_KEY DB_PASSWORD OWNER_SETUP_TOKEN MCP_API_TOKEN; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret obrigatório ausente: $name"
+              exit 1
+            fi
+          done
+
+      - name: Deploy Compose to Hostinger VPS
+        uses: hostinger/deploy-on-vps@v2
+        with:
+          api-key: ${{ secrets.HOSTINGER_API_KEY }}
+          virtual-machine: "1767777"
+          project-name: "kadu-freelancer-os"
+          docker-compose-path: "deploy/docker-compose.yml"
+          environment-variables: |
+            DB_PASSWORD=${{ secrets.DB_PASSWORD }}
+            OWNER_SETUP_TOKEN=${{ secrets.OWNER_SETUP_TOKEN }}
+            MCP_API_TOKEN=${{ secrets.MCP_API_TOKEN }}
+
+      - name: Verify production health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error https://freelancer.kadudev.com/healthz >/dev/null; then
+              echo "Kadu Freelancer OS respondeu em /healthz."
+              exit 0
+            fi
+            echo "Aguardando API ficar healthy ($attempt/30)..."
+            sleep 10
+          done
+          echo "::error::Health check não respondeu dentro do limite."
+          exit 1
