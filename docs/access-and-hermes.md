@@ -75,10 +75,14 @@ A instalação do gateway está concluída. Para autenticar o modelo, conectar o
 
 ```bash
 docker exec -it hermes-agent-hermes-1 hermes setup
-docker exec -it hermes-agent-hermes-1 hermes model
 ```
 
-Escolher um provedor disponível. Para Gemini, o Hermes oficial aceita `GOOGLE_API_KEY` ou `GEMINI_API_KEY` em `/opt/data/.env`; a seleção do modelo é feita por `hermes model`. Não inserir a chave no repositório. Para uso constante, o guia oficial recomenda uma chave com billing/limites revisados, pois o fluxo de agente faz múltiplas chamadas por turno.
+Para autenticar o modelo:
+- **Google AI Ultra**: opção de login Google no fluxo do Hermes, quando sua assinatura for elegível.
+- **Gemini API**: criar uma chave no Google AI Studio e gravar `GOOGLE_API_KEY` ou `GEMINI_API_KEY` em `/opt/data/.env`.
+- Depois, executar `docker exec -it hermes-agent-hermes-1 hermes model` e selecionar o provedor/modelo Google.
+
+Para uso frequente da API, a documentação oficial recomenda projeto com billing habilitado: sessões de agente fazem múltiplas chamadas ao modelo. As condições de dados diferem entre AI Ultra e Gemini API. Consulte o guia: https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/google-gemini.md. Não colocar chaves no GitHub.
 
 ### MCP do Kadu Freelancer OS
 
