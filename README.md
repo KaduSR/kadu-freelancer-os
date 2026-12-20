@@ -115,6 +115,12 @@ Nenhuma senha de marketplace deve ser armazenada. Envio automático de propostas
 - [Formato de importação CSV/JSON](docs/opportunity-import-format.md)
 - [Execução Playwright E2E](docs/playwright-e2e.md)
 
+## Central de Propostas
+
+O módulo centraliza propostas de Workana, 99Freelas, Upwork e Fiverr. O Hermes cria rascunhos em estado `Pendente de revisão`; o proprietário edita, aprova ou rejeita. Após aprovação, o proprietário envia pela própria conta e registra o envio manualmente no Workspace. Não existe envio automático ou armazenamento de cookies de sessão.
+
+Fluxo, estados, endpoints, política de acesso às plataformas e critérios de aceite: [docs/proposal-approval-workflow.md](docs/proposal-approval-workflow.md).
+
 ## Match Engine
 
 O Match Engine inicial calcula uma pontuação determinística com pesos explícitos para Node.js, TypeScript, React, PostgreSQL, APIs REST e Gemini/LLM. O resultado inclui competências encontradas, lacunas e versão do algoritmo. A análise pode ser executada no cartão da oportunidade e também pela ferramenta MCP `analyze_opportunity_fit`. O perfil de competências ainda é uma configuração inicial fixa no backend; sua edição pela interface está no roadmap.
