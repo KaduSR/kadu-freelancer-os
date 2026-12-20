@@ -1,7 +1,7 @@
 # Implantação full-stack na Hostinger
 
 **Compose versionada:** `deploy/docker-compose.yml`  
-**Imagem full-stack:** `ghcr.io/kadusr/kadu-freelancer-os:frontend-58db8a406b1467f786296009f6e0ea270490fe9e`  
+**Imagem full-stack:** `ghcr.io/kadusr/kadu-freelancer-os:frontend-2fd9bbcde0ab0ef4234aa059c85277d6b9243f96`  
 **Domínio:** https://freelancer.kadudev.com
 
 ## Estado verificado
