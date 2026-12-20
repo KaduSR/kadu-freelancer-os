@@ -191,3 +191,48 @@ test.describe("Central de Propostas com aprovação humana", () => {
     await expect(page.getByText(/Envio manual registrado no histórico/)).toBeVisible();
   });
 });
+
+test.describe("Captura manual detalhada", () => {
+  test("salva descrição, cliente e competências da oportunidade", async ({ page }) => {
+    await enterWorkspace(page);
+    await page.route("**/api/opportunities", async route => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON();
+        expect(body.title).toBe("API de pagamentos Node.js");
+        expect(body.platform).toBe("Workana");
+        expect(body.company).toBe("Cliente A");
+        expect(body.description).toContain("gateway de pagamentos");
+        expect(body.skills).toEqual(["Node.js", "REST API", "PostgreSQL"]);
+        await route.fulfill(jsonResponse({
+          id: "manual-opportunity-1",
+          title: body.title,
+          platform: body.platform,
+          company: body.company,
+          budget: body.budget,
+          url: body.url,
+          description: body.description,
+          skills: body.skills,
+          status: "Nova",
+          fit: null,
+          posted: "agora",
+          level: "A avaliar"
+        }, 201));
+      } else {
+        await route.fulfill(jsonResponse([]));
+      }
+    });
+
+    await page.getByRole("button", { name: "Oportunidades" }).click();
+    await page.getByRole("button", { name: "Adicionar" }).click();
+    await page.getByLabel("Título do projeto").fill("API de pagamentos Node.js");
+    await page.getByLabel("Cliente / empresa").fill("Cliente A");
+    await page.getByLabel("Orçamento informado").fill("R$ 2.000");
+    await page.getByLabel("URL da oportunidade").fill("https://example.test/payments");
+    await page.getByLabel("Descrição e requisitos").fill("Integrar gateway de pagamentos com webhook, conciliação e logs.");
+    await page.getByLabel("Competências exigidas").fill("Node.js, REST API, PostgreSQL");
+    await page.getByRole("button", { name: "Salvar oportunidade" }).click();
+
+    await expect(page.getByRole("heading", { name: "API de pagamentos Node.js" })).toBeVisible();
+    await expect(page.getByText("Integrar gateway de pagamentos com webhook, conciliação e logs.")).toBeVisible();
+  });
+});
