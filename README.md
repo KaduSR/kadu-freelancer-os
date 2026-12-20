@@ -78,7 +78,7 @@ mcp_servers:
     connect_timeout: 30
 ```
 
-A URL é interna à rede `traefik-proxy`; não publicar o endpoint MCP nem o gateway Hermes diretamente na internet. Validar a descoberta das cinco ferramentas MCP antes de considerar a integração ativa.
+A URL é interna à rede `traefik-proxy`; não publicar o endpoint MCP nem o gateway Hermes diretamente na internet. Validar a descoberta das seis ferramentas MCP antes de considerar a integração ativa.
 
 Documentação detalhada: [Acesso, segurança e Hermes](docs/access-and-hermes.md).
 
@@ -92,7 +92,7 @@ Relatório: [docs/github-project-review.md](docs/github-project-review.md).
 
 ## Central de Fontes
 
-A primeira interface da Central de Fontes apresenta a entrada manual, importação futura CSV/JSON, APIs oficiais pendentes e automação de navegador bloqueada por padrão. Nesta fase, a tela é somente frontend: não há importação, OAuth ou crawler ativo.
+A Central de Fontes apresenta cadastro manual, importação CSV/JSON funcional, APIs oficiais pendentes e automação de navegador bloqueada por padrão. A importação valida o arquivo, apresenta prévia, identifica duplicidades e exige confirmação antes da persistência.
 
 Especificação UX: [docs/central-de-fontes-ux.md](docs/central-de-fontes-ux.md).
 
@@ -110,6 +110,10 @@ Nenhuma senha de marketplace deve ser armazenada. Envio automático de propostas
 - [Central de Fontes — UX](docs/central-de-fontes-ux.md)
 - [Formato de importação CSV/JSON](docs/opportunity-import-format.md)
 - [Execução Playwright E2E](docs/playwright-e2e.md)
+
+## Match Engine
+
+O Match Engine inicial calcula uma pontuação determinística com pesos explícitos para Node.js, TypeScript, React, PostgreSQL, APIs REST e Gemini/LLM. O resultado inclui competências encontradas, lacunas e versão do algoritmo. A análise pode ser executada no cartão da oportunidade e também pela ferramenta MCP `analyze_opportunity_fit`. O perfil de competências ainda é uma configuração inicial fixa no backend; sua edição pela interface está no roadmap.
 
 ## Importação de oportunidades
 
