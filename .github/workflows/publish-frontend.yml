@@ -34,10 +34,3 @@ jobs:
             ghcr.io/${{ steps.vars.outputs.owner }}/kadu-freelancer-os:frontend-${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Request public container package visibility
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api --method PUT /user/packages/container/kadu-freelancer-os/visibility -f visibility=public || {
-            echo "::warning::Package visibility may need to be changed to Public in GitHub Packages before VPS deployment."
-          }
