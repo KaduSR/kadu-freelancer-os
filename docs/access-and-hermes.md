@@ -1,104 +1,140 @@
 # Acesso privado, marketplaces e Hermes Agent
 
-## Situação atual
+## Estado da implementação — 20/12/2026
 
-A rota `/login` é somente uma prévia visual do formulário. O formulário não autentica ninguém, não envia credenciais e não protege as demais rotas. O Workspace continua público enquanto a camada de autenticação real não for ativada. Não inserir senhas reais na prévia.
+- Frontend, API Express e esquema Prisma estão no repositório e a imagem full-stack foi compilada no GitHub Actions.
+- A rota `/setup` cria um único proprietário; `/login` autentica; sessão é guardada no PostgreSQL e o cookie é HttpOnly, Secure e SameSite=Strict.
+- A API inclui oportunidades, propostas, notificações, alteração de senha e MCP Streamable HTTP com Bearer token.
+- **Hermes foi instalado na VPS Hostinger** como projeto Docker separado `hermes-agent`, imagem oficial `nousresearch/hermes-agent:stable`, volume persistente `hermes-agent-data`, conectado à rede `traefik-proxy`, sem portas publicadas.
+- O gateway Hermes iniciou sob supervisão s6. Ainda não foi autenticado com um provedor de modelo nem conectado ao MCP do Kadu Freelancer OS.
+- **O novo stack web (API + PostgreSQL + autenticação) ainda não foi aplicado à VPS.** O container do frontend que já estava publicado continua sendo a versão anterior. Não considerar o domínio privado até concluir a implantação com os segredos em hPanel.
 
 ## Acesso de usuário único
 
-A aplicação deve ter um único usuário proprietário, sem cadastro público.
+O backend implementa:
+1. Um único usuário proprietário, sem cadastro público.
+2. Senha Argon2id, mínimo de 14 caracteres.
+3. Sessão persistida no PostgreSQL e cookie `HttpOnly`, `Secure`, `SameSite=Strict`.
+4. Rate limit no login e no provisionamento.
+5. Endpoint de setup de uso único, protegido por `OWNER_SETUP_TOKEN`.
+6. Encerramento de todas as sessões após troca de senha.
+7. Nenhum e-mail ou senha padrão.
 
-Proposta para produção:
+O backend protege as rotas REST; o frontend redireciona para login quando a sessão não existe. O cadastro inicial é feito por `/setup`, após preencher `OWNER_SETUP_TOKEN` no ambiente do container.
 
-1. Backend NestJS com um usuário proprietário provisionado por variável/secret ou comando administrativo.
-2. Senha armazenada apenas como hash Argon2id; nunca em texto simples.
-3. Sessão no servidor com cookie `HttpOnly`, `Secure`, `SameSite=Lax`, expiração e revogação.
-4. Rate limit e atraso progressivo para tentativas; registro de auditoria de login.
-5. MFA TOTP com códigos de recuperação como segunda etapa.
-6. Sem rotas públicas de registro, sem senha default e sem credencial embutida no frontend.
-7. Opcionalmente, Cloudflare Access com allowlist de um único e-mail como segunda camada de perímetro.
+**Pendências de hardening:** MFA TOTP, trilha de auditoria de eventos de login, recuperação de senha e segunda camada de acesso (por exemplo, Cloudflare Access). O sistema não deve ser declarado totalmente endurecido antes dessas medidas.
 
-A autenticação precisa proteger todas as rotas da API e o conteúdo do Workspace, não apenas esconder componentes React. O backend deve validar a sessão em cada requisição. Nenhum token de marketplace ou segredo do Hermes pode ir ao bundle do navegador.
+## Segredos do deploy
 
-## Conectar os marketplaces
+Definir no ambiente do projeto `kadu-freelancer-os` da VPS, nunca no GitHub:
+- `DB_PASSWORD` — senha forte do PostgreSQL.
+- `OWNER_SETUP_TOKEN` — código aleatório para criar o primeiro usuário.
+- `MCP_API_TOKEN` — token Bearer dedicado à comunicação Hermes ↔ API.
 
-A tela Contas conectadas será a central de ligação. Cada integração será um adaptador independente no backend.
+A configuração Compose do repositório usa esses valores para gerar `DATABASE_URL`. O banco está numa rede interna sem porta publicada. O volume `kadu-postgres-data` persiste os dados.
 
-- Workana: usar captura manual/importação de arquivos até que haja um método oficial documentado e autorizado para o caso de uso. Não armazenar a senha da plataforma e não automatizar scraping.
-- 99Freelas: mesma estratégia inicial de captura manual/importação. Não presumir a existência de API pública.
-- Upwork: solicitar credenciais no Developer Space e, caso aprovado, implementar OAuth 2.0 com os menores escopos necessários. Client ID/secret e tokens ficam no backend.
-- Fiverr: solicitar acesso à API pública. O acesso é aprovado pela Fiverr; após a aprovação, implementar OAuth 2.0 + PKCE conforme os escopos concedidos. Segredos e tokens ficam no backend.
+Gerar valores no próprio terminal da VPS com:
+```bash
+openssl rand -hex 32
+openssl rand -base64 36 | tr -d '\n'
+openssl rand -hex 32
+```
+Usar um resultado diferente para cada variável. Guardar o valor de `OWNER_SETUP_TOKEN` até concluir a criação do proprietário e depois apagá-lo da variável de ambiente, sem deixar o código exposto.
 
-Fluxo OAuth pretendido:
+## Primeiro acesso
 
-1. Clicar em Conectar no Workspace.
-2. Backend cria state/PKCE e redireciona ao provedor.
-3. O usuário autoriza no domínio oficial do marketplace.
-4. Provedor retorna ao callback HTTPS do backend.
-5. Backend valida state/PKCE, troca o código por tokens e armazena-os criptografados.
-6. Workspace mostra conectado, escopos concedidos e data da última sincronização.
-7. Desconectar revoga ou elimina tokens locais e interrompe sincronizações.
+1. Implantar a Compose full-stack com `DB_PASSWORD`, `OWNER_SETUP_TOKEN` e `MCP_API_TOKEN` configurados.
+2. Aguardar `db` ficar healthy; o serviço `app` roda `prisma migrate deploy` na inicialização.
+3. Abrir `https://freelancer.kadudev.com/setup`.
+4. Inserir o código de setup, seu e-mail e uma senha forte (14+ caracteres).
+5. Depois do cadastro, `/setup` passa a recusar novas contas; apagar `OWNER_SETUP_TOKEN` do ambiente e redeploy.
+6. Usar `/login`.
 
-Não solicitar nem guardar senha do usuário de marketplace.
+## Hermes Agent — instalação e ativação
 
-## Comunicação com Hermes Agent
+Instância atual na VPS:
+- Docker project: `hermes-agent`
+- Container: `hermes-agent-hermes-1`
+- Image: `nousresearch/hermes-agent:stable`
+- Volume: `hermes-agent-data:/opt/data`
+- Network: `traefik-proxy`
+- Public ports: nenhum
 
-O Hermes será um serviço separado no Docker, conectado somente à rede privada da aplicação. Não publicar a interface administrativa do Hermes na internet.
+A instalação do gateway está concluída. Para autenticar o modelo, conectar o MCP e completar a configuração, entrar na VPS por SSH e executar:
 
-Arquitetura:
-
-```text
-Browser
-  │ HTTPS + sessão do proprietário
-  ▼
-React Workspace
-  │ REST / WebSocket
-  ▼
-NestJS API ───── PostgreSQL
-  │
-  ├── Redis / BullMQ (tarefas assíncronas)
-  │
-  ├── MCP privado: ferramentas do Kadu Workspace
-  │
-  ▼
-Hermes Gateway / Agent
-  │
-  └── callback/webhook assinado (HMAC)
-          ▼
-       NestJS API
-          ▼
-       PostgreSQL + notificações no dashboard
+```bash
+docker exec -it hermes-agent-hermes-1 hermes setup
+docker exec -it hermes-agent-hermes-1 hermes model
 ```
 
-O backend será o ponto de controle. Hermes não se conecta diretamente ao banco nem recebe as credenciais OAuth dos marketplaces. Ele acessa ferramentas MCP restritas publicadas pelo backend, por exemplo:
+Escolher um provedor disponível. Para Gemini, o Hermes oficial aceita `GOOGLE_API_KEY` ou `GEMINI_API_KEY` em `/opt/data/.env`; a seleção do modelo é feita por `hermes model`. Não inserir a chave no repositório. Para uso constante, o guia oficial recomenda uma chave com billing/limites revisados, pois o fluxo de agente faz múltiplas chamadas por turno.
 
-- `list_opportunities`: listar oportunidades autorizadas.
-- `get_opportunity`: obter detalhes de uma oportunidade.
-- `analyze_opportunity`: registrar análise e pontuação.
-- `create_proposal_draft`: salvar um rascunho para revisão.
-- `update_pipeline_status`: avançar o status comercial.
-- `notify_workspace`: criar notificação interna.
+### MCP do Kadu Freelancer OS
 
-Para iniciar uma análise, a API enfileira uma tarefa. O worker envia o contexto mínimo necessário ao Hermes. O agente usa as ferramentas MCP permitidas e devolve resultado pelo callback/webhook com autenticação HMAC. A API valida o evento, grava o resultado e atualiza o dashboard.
+Depois de implantar a API full-stack, colocar `MCP_API_TOKEN` em `/opt/data/.env` do Hermes e adicionar ao `/opt/data/config.yaml`:
 
-As permissões padrão do Hermes serão limitadas a leitura, análise e criação de rascunhos. Não terá permissão para enviar propostas, mensagens, aceitar contratos, alterar preços em marketplaces ou executar ações irreversíveis. O envio continuará manual após revisão explícita do proprietário.
+```yaml
+mcp_servers:
+  kadu_freelancer:
+    url: "http://app:3000/mcp"
+    headers:
+      Authorization: "Bearer ${MCP_API_TOKEN}"
+    timeout: 180
+    connect_timeout: 30
+```
 
-Hermes também oferece configuração de servidores MCP, gateway, webhooks e canais; para exposição não local do dashboard, a instalação deve ter um provedor de autenticação configurado. A aplicação deve manter o gateway em rede privada e usar autenticação serviço-a-serviço.
+A URL interna `http://app:3000/mcp` depende do serviço `app` e do Hermes estarem ligados à mesma rede Docker `traefik-proxy`. Após alterar a configuração:
+```bash
+docker exec -it hermes-agent-hermes-1 hermes config show
+docker exec -it hermes-agent-hermes-1 hermes chat
+```
+A conexão está validada somente quando o Hermes descobre as cinco ferramentas MCP e consegue executar uma chamada de leitura.
 
-## Fases de implementação
+Ferramentas MCP planejadas/implementadas na API:
+- `list_opportunities`: leitura.
+- `get_opportunity`: leitura.
+- `create_proposal_draft`: cria rascunho; nunca envia ao marketplace.
+- `update_pipeline_status`: altera status interno.
+- `notify_workspace`: cria notificação interna.
 
-1. Aprovar telas de login, integrações e status do agente.
-2. Implementar autenticação single-user e proteção de todas as rotas.
-3. Criar backend, persistência e fila assíncrona.
-4. Implementar adaptadores manuais/CSV e solicitar as aprovações de API.
-5. Criar MCP privado do Workspace e conectar Hermes.
-6. Testar callbacks, auditoria, limites de permissão e recuperação de tokens.
-7. Só então habilitar sincronização real e uso de IA.
+Hermes não terá acesso direto ao PostgreSQL nem a tokens OAuth de marketplaces. O envio de propostas e mensagens permanece manual.
 
-## Referências oficiais
+Documentação oficial:
+- Hermes Docker: https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/docker.md
+- Hermes MCP: https://github.com/NousResearch/hermes-agent/blob/main/skills/autonomous-ai-agents/hermes-agent/references/native-mcp.md
+- Gemini no Hermes: https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/google-gemini.md
+
+## Marketplaces
+
+- Workana e 99Freelas: captura manual/importação até haver um método oficial autorizado.
+- Upwork: solicitar credenciais no Developer Space; integrar OAuth 2.0 apenas com escopos aprovados.
+- Fiverr: solicitar acesso à API; integrar OAuth 2.0 + PKCE de acordo com o acesso aprovado.
+
+Não armazenar senhas de marketplace. Não implementar scraping ou automação que contorne autenticação, paywall, CAPTCHA ou restrições dos termos de uso. Não automatizar o envio de proposta, mensagens ou aceite de contrato.
+
+## Análise de projetos do GitHub de Felipe Aguiar
+
+Relatório completo: [github-project-review.md](./github-project-review.md).
+
+Resumo:
+- Freela Radar: reaproveitar o conceito do match score por skills ponderadas e o fluxo PRD → arquitetura/ADR → pitch. O projeto é Electron/desktop, local-first, SQLite/Drizzle e Playwright; não migrar o aplicativo inteiro para a aplicação web. A licença do projeto é MIT, mas cada dependência mantém sua própria licença.
+- My Agent Studio: aproveitar a modelagem visual de agentes, permissões por ferramenta (Pergunta antes / Usa sozinho / Só leitura), separação Soul/Knowledge/Memory e workflows com etapas e aprovações. Não copiar código: o repositório não expõe uma licença de software clara na página.
+- Prompt Vault: é um scaffold genérico gerado pelo Lovable, com placeholder de projeto; não agrega valor funcional no estado analisado.
+- My English Companion: app de desktop offline de estudo de inglês; é outro produto, não um módulo do Freelancer OS.
+
+## Próximas fases do produto
+
+1. Concluir deploy seguro do backend + PostgreSQL + autenticação.
+2. Provisionar a conta proprietária e apagar o token de setup.
+3. Configurar um provedor de modelo no Hermes e validar MCP.
+4. Criar perfis de agentes específicos do fluxo comercial (Analista de Oportunidade, Arquiteto de Solução, Redator de Proposta).
+5. Implementar motor de match explicável por habilidade obrigatória, habilidade preferencial, experiência e orçamento.
+6. Adicionar workflow PRD → arquitetura → pitch com aprovação humana entre etapas e registro de artefatos.
+7. Adicionar importação CSV e adaptadores oficiais de marketplaces conforme aprovação.
+
+## Referências de API
 
 - Upwork Developer Space: https://www.upwork.com/developer
 - Upwork API OAuth 2.0: https://support.upwork.com/hc/en-us/articles/115015933448-API-authentication-and-security
 - Fiverr Public API: https://www.fiverr.com/docs
 - Fiverr API access: https://www.fiverr.com/docs/get-access
-- Hermes Agent: https://github.com/NousResearch/hermes-agent
