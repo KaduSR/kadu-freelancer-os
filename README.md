@@ -114,6 +114,10 @@ API:
 
 Em produção, uma imagem compila o frontend, executa migrações Prisma e serve frontend + API + MCP na porta 3000. PostgreSQL usa volume persistente independente.
 
+## Firewall da VPS
+
+O firewall Hostinger está sincronizado, permitindo somente TCP 22 (SSH), 80 (HTTP) e 443 (HTTPS). SSH ainda aceita conexão de qualquer origem; restringir ao IP administrativo depois de instalar uma chave pública SSH.
+
 ## Segurança operacional
 
 - Nunca commitar `.env`, tokens, senhas ou chaves.
