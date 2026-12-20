@@ -50,8 +50,8 @@ test("CSV import preview, deduplication and commit are persistent and idempotent
 
     const csv = [
       "title,company,budget,url,skills",
-      'Integração Node.js,Cliente A,"R$ 2.000",https://example.test/job,Node.js;REST',
-      'Integração Node.js,Cliente A,"R$ 2.000",https://example.test/job?utm_source=ci,Node.js;REST',
+      'Integração Node.js,Cliente A,"R$ 2.000",https://example.test/job,Node.js;REST API',
+      'Integração Node.js,Cliente A,"R$ 2.000",https://example.test/job?utm_source=ci,Node.js;REST API',
       ',Cliente B,"R$ 500",https://example.test/invalid,React',
     ].join("\n");
 
