@@ -94,3 +94,48 @@ test.describe("Central de Fontes", () => {
     await expect(page.getByRole("heading", { name: "Fiverr API" })).toBeVisible();
   });
 });
+
+test.describe("Importação CSV/JSON", () => {
+  test("gera prévia e confirma somente os registros válidos", async ({ page }) => {
+    await enterWorkspace(page);
+    await page.route("**/api/imports", route =>
+      route.fulfill(jsonResponse([])),
+    );
+    await page.route("**/api/imports/preview", async route => {
+      const body = route.request().postDataJSON();
+      expect(body.fileName).toBe("oportunidades.csv");
+      expect(body.defaultPlatform).toBe("Workana");
+      await route.fulfill(jsonResponse({
+        id: "batch-test-1",
+        fileName: "oportunidades.csv",
+        status: "PREVIEW",
+        totalRows: 2,
+        validRows: 1,
+        invalidRows: 0,
+        duplicateRows: 1,
+        preview: [
+          { rowNumber: 2, state: "READY", data: { title: "Integração Node.js", platform: "Workana", company: "Cliente A", budget: "R$ 2.000" } },
+          { rowNumber: 3, state: "DUPLICATE", data: { title: "Integração Node.js", platform: "Workana", company: "Cliente A", budget: "R$ 2.000" }, reason: "Já existe no Workspace." }
+        ]
+      }));
+    });
+    await page.route("**/api/imports/batch-test-1/commit", route =>
+      route.fulfill(jsonResponse({ status: "COMMITTED", importedRows: 1, duplicateRows: 1, invalidRows: 0 })),
+    );
+
+    await page.getByRole("button", { name: "Central de Fontes" }).click();
+    await page.getByLabel("Arquivo CSV ou JSON").setInputFiles({
+      name: "oportunidades.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("title,company,budget\nIntegração Node.js,Cliente A,R$ 2.000\n")
+    });
+    await page.getByRole("button", { name: /Gerar prévia/ }).click();
+
+    await expect(page.getByTestId("import-preview")).toBeVisible();
+    await expect(page.getByText("1", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Já existe no Workspace.")).toBeVisible();
+
+    await page.getByRole("button", { name: /Confirmar importação/ }).click();
+    await expect(page.getByRole("status")).toContainText("1 oportunidades importadas");
+  });
+});
