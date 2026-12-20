@@ -9,6 +9,17 @@
 - O gateway Hermes iniciou sob supervisão s6. Ainda não foi autenticado com um provedor de modelo nem conectado ao MCP do Kadu Freelancer OS.
 - **O novo stack web (API + PostgreSQL + autenticação) ainda não foi aplicado à VPS.** O container do frontend que já estava publicado continua sendo a versão anterior. Não considerar o domínio privado até concluir a implantação com os segredos em hPanel.
 
+
+## Firewall da VPS
+
+O firewall Hostinger `Kadu Freelancer - Minimal Inbound` está vinculado à VPS e sincronizado. Regras de entrada:
+- TCP 22 — SSH.
+- TCP 80 — HTTP, necessário ao redirecionamento/validação ACME do Traefik.
+- TCP 443 — HTTPS.
+- Nenhuma porta do Hermes ou PostgreSQL é publicada.
+
+O SSH permanece acessível de qualquer origem (source `any`) para não bloquear o acesso administrativo. Para endurecer depois, cadastrar uma chave pública SSH pessoal e restringir 22 ao IP/CIDR de administração. A lista de chaves SSH do servidor estava vazia quando o firewall foi aplicado; autenticação por chave ainda não foi provisionada.
+
 ## Acesso de usuário único
 
 O backend implementa:
