@@ -27,6 +27,127 @@ function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
+
+type NormalizedOpportunity = {
+  title: string; company: string; platform: string; budget: string; skills: string[];
+  posted: string; level: string; url: string | null; description: string | null; dedupeKey: string;
+};
+type PreviewRow = {
+  rowNumber: number; state: "READY" | "DUPLICATE" | "INVALID";
+  data?: NormalizedOpportunity; reason?: string;
+};
+const IMPORT_PLATFORMS = ["Workana", "99Freelas", "Upwork", "Fiverr", "Direto", "Outro"] as const;
+const MAX_IMPORT_ROWS = 500;
+const MAX_IMPORT_BYTES = 1_500_000;
+
+function normalizeImportKey(value: string): string {
+  return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function parseCsv(content: string): string[][] {
+  const firstLine = content.split(/\r?\n/, 1)[0] ?? "";
+  let commas = 0, semicolons = 0, quoted = false;
+  for (let i = 0; i < firstLine.length; i += 1) {
+    if (firstLine[i] === '"' && firstLine[i + 1] === '"') { i += 1; continue; }
+    if (firstLine[i] === '"') quoted = !quoted;
+    else if (!quoted && firstLine[i] === ",") commas += 1;
+    else if (!quoted && firstLine[i] === ";") semicolons += 1;
+  }
+  const delimiter = semicolons > commas ? ";" : ",";
+  const rows: string[][] = [];
+  let row: string[] = [], cell = "", inQuotes = false;
+  const input = content.replace(/^\uFEFF/, "");
+  for (let i = 0; i < input.length; i += 1) {
+    const char = input[i];
+    if (char === '"' && inQuotes && input[i + 1] === '"') { cell += '"'; i += 1; }
+    else if (char === '"' && (inQuotes || cell.length === 0)) inQuotes = !inQuotes;
+    else if (!inQuotes && char === delimiter) { row.push(cell.trim()); cell = ""; }
+    else if (!inQuotes && (char === "\n" || char === "\r")) {
+      if (char === "\r" && input[i + 1] === "\n") i += 1;
+      row.push(cell.trim());
+      if (row.some(value => value.length > 0)) rows.push(row);
+      row = []; cell = "";
+    } else cell += char;
+  }
+  if (inQuotes) throw new Error("O CSV contém um campo com aspas não finalizadas.");
+  row.push(cell.trim());
+  if (row.some(value => value.length > 0)) rows.push(row);
+  return rows;
+}
+
+function objectRowsFromFile(fileName: string, content: string): Array<Record<string, unknown>> {
+  const extension = path.extname(fileName).toLowerCase();
+  if (extension === ".json") {
+    let parsed: unknown;
+    try { parsed = JSON.parse(content); } catch { throw new Error("O arquivo JSON não é válido."); }
+    const values = Array.isArray(parsed) ? parsed :
+      (parsed && typeof parsed === "object" && Array.isArray((parsed as { opportunities?: unknown }).opportunities)
+        ? (parsed as { opportunities: unknown[] }).opportunities : null);
+    if (!values) throw new Error("O JSON deve conter uma lista de oportunidades ou uma propriedade opportunities.");
+    if (!values.every(value => value && typeof value === "object" && !Array.isArray(value))) {
+      throw new Error("Cada item do JSON deve ser um objeto.");
+    }
+    return values as Array<Record<string, unknown>>;
+  }
+  if (extension !== ".csv") throw new Error("Formato não suportado. Envie um arquivo .csv ou .json.");
+  const rows = parseCsv(content);
+  if (rows.length < 2) throw new Error("O CSV precisa conter cabeçalho e pelo menos uma linha de dados.");
+  const headers = rows[0].map(value => value.trim());
+  if (headers.every(value => !value)) throw new Error("O CSV não possui cabeçalhos válidos.");
+  return rows.slice(1).map(values => Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""])));
+}
+
+function readImportField(row: Record<string, unknown>, aliases: string[]): unknown {
+  const values = new Map(Object.entries(row).map(([key, value]) => [normalizeImportKey(key), value]));
+  for (const alias of aliases) {
+    const value = values.get(normalizeImportKey(alias));
+    if (value !== undefined && value !== null && String(value).trim() !== "") return value;
+  }
+  return undefined;
+}
+
+function makeDedupeKey(platform: string, title: string, company: string, url: string | null): string {
+  if (url) {
+    const parsed = new URL(url);
+    parsed.hash = "";
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (/^(utm_|gclid$|fbclid$|ref$)/i.test(key)) parsed.searchParams.delete(key);
+    }
+    return sha256(platform.toLowerCase() + "|" + parsed.toString().toLowerCase());
+  }
+  return sha256([platform, title, company].map(normalizeImportKey).join("|"));
+}
+
+function normalizeImportRow(row: Record<string, unknown>, defaultPlatform: string): { data?: NormalizedOpportunity; reason?: string } {
+  const title = String(readImportField(row, ["title", "titulo", "projeto", "project", "name"]) ?? "").trim().slice(0, 240);
+  if (!title) return { reason: "Título não informado." };
+  const rawPlatform = String(readImportField(row, ["platform", "plataforma", "source", "origem"]) ?? defaultPlatform).trim();
+  const platform = IMPORT_PLATFORMS.find(value => value.toLowerCase() === rawPlatform.toLowerCase());
+  if (!platform) return { reason: "Plataforma inválida. Selecione uma das fontes aceitas." };
+  const company = String(readImportField(row, ["company", "empresa", "cliente", "client"]) ?? "Não informado").trim().slice(0, 160) || "Não informado";
+  const budget = String(readImportField(row, ["budget", "orcamento", "valor", "price", "preco"]) ?? "A definir").trim().slice(0, 120) || "A definir";
+  const descriptionValue = readImportField(row, ["description", "descricao", "detalhes", "resumo"]);
+  const description = descriptionValue === undefined ? null : String(descriptionValue).trim().slice(0, 10000);
+  const skillsValue = readImportField(row, ["skills", "habilidades", "competencias", "tags"]);
+  const skills = (Array.isArray(skillsValue) ? skillsValue.map(String) : String(skillsValue ?? "").split(/[;,|]/))
+    .map(value => value.trim().slice(0, 40)).filter(Boolean).slice(0, 20);
+  const urlValue = readImportField(row, ["url", "link", "urloriginal", "linkprojeto"]);
+  let url: string | null = null;
+  if (urlValue !== undefined) {
+    try {
+      const parsed = new URL(String(urlValue).trim());
+      if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
+        return { reason: "URL inválida. Use um endereço HTTP ou HTTPS." };
+      }
+      url = parsed.toString().slice(0, 2048);
+    } catch { return { reason: "URL inválida." }; }
+  }
+  const posted = String(readImportField(row, ["posted", "publicado", "datapublicacao", "publicationdate"]) ?? "importado").trim().slice(0, 80);
+  const level = String(readImportField(row, ["level", "senioridade", "nivel", "seniority"]) ?? "A avaliar").trim().slice(0, 80);
+  return { data: { title, company, platform, budget, skills, posted, level, url, description,
+    dedupeKey: makeDedupeKey(platform, title, company, url) } };
+}
+
 function safeEqual(a: string | undefined, b: string | undefined): boolean {
   if (!a || !b) return false;
   const left = Buffer.from(a);
@@ -101,7 +222,7 @@ app.use(helmet({
     }
   }
 }));
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "2mb" }));
 app.use(cookieParser());
 
 // Block cross-site browser mutations. MCP is separately protected by a service token.
@@ -315,6 +436,131 @@ app.delete("/api/opportunities/:id", async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+
+// Owner-only CSV/JSON import. Previews are temporary persisted batches, so
+// confirmation remains safe across server restarts and can be made idempotent.
+app.get("/api/imports", async (_req, res, next) => {
+  try {
+    const rows = await prisma.importBatch.findMany({
+      orderBy: { createdAt: "desc" }, take: 30,
+      select: { id: true, fileName: true, fileType: true, status: true, totalRows: true,
+        validRows: true, invalidRows: true, duplicateRows: true, importedRows: true,
+        skippedDuplicates: true, createdAt: true, committedAt: true, expiresAt: true }
+    });
+    res.json(rows);
+  } catch (error) { next(error); }
+});
+
+app.post("/api/imports/preview", async (req, res, next) => {
+  try {
+    const fileName = path.basename(String(req.body?.fileName || "").replace(/\\/g, "/")).slice(0, 180);
+    const content = typeof req.body?.content === "string" ? req.body.content : "";
+    const defaultPlatform = String(req.body?.defaultPlatform || "Outro");
+    if (!fileName || !content) { res.status(400).json({ error: "Selecione um arquivo CSV ou JSON." }); return; }
+    if (Buffer.byteLength(content, "utf8") > MAX_IMPORT_BYTES) { res.status(413).json({ error: "O arquivo excede o limite de 1,5 MB." }); return; }
+    if (!(IMPORT_PLATFORMS as readonly string[]).includes(defaultPlatform)) { res.status(400).json({ error: "Plataforma padrão inválida." }); return; }
+    const sourceRows = objectRowsFromFile(fileName, content);
+    if (sourceRows.length > MAX_IMPORT_ROWS) { res.status(413).json({ error: "O limite é de 500 oportunidades por arquivo." }); return; }
+    await prisma.importBatch.deleteMany({ where: { status: "PREVIEW", expiresAt: { lt: new Date() } } });
+
+    const previewRows: PreviewRow[] = [];
+    const errors: Array<{ rowNumber: number; reason: string }> = [];
+    const candidates: Array<{ rowNumber: number; data: NormalizedOpportunity }> = [];
+    sourceRows.forEach((row, index) => {
+      const normalized = normalizeImportRow(row, defaultPlatform);
+      if (!normalized.data) {
+        const reason = normalized.reason || "Registro inválido.";
+        previewRows.push({ rowNumber: index + 2, state: "INVALID", reason });
+        errors.push({ rowNumber: index + 2, reason });
+      } else candidates.push({ rowNumber: index + 2, data: normalized.data });
+    });
+    const keys = [...new Set(candidates.map(item => item.data.dedupeKey))];
+    const existing = keys.length ? await prisma.opportunity.findMany({
+      where: { dedupeKey: { in: keys } }, select: { id: true, dedupeKey: true }
+    }) : [];
+    const existingKeys = new Set(existing.map(item => item.dedupeKey).filter((value): value is string => Boolean(value)));
+    const seen = new Set<string>();
+    for (const candidate of candidates) {
+      if (existingKeys.has(candidate.data.dedupeKey)) {
+        previewRows.push({ rowNumber: candidate.rowNumber, state: "DUPLICATE", data: candidate.data, reason: "Já existe no Workspace." });
+      } else if (seen.has(candidate.data.dedupeKey)) {
+        previewRows.push({ rowNumber: candidate.rowNumber, state: "DUPLICATE", data: candidate.data, reason: "Registro repetido no mesmo arquivo." });
+      } else {
+        seen.add(candidate.data.dedupeKey);
+        previewRows.push({ rowNumber: candidate.rowNumber, state: "READY", data: candidate.data });
+      }
+    }
+    previewRows.sort((a, b) => a.rowNumber - b.rowNumber);
+    const validRows = previewRows.filter(row => row.state === "READY").length;
+    const duplicateRows = previewRows.filter(row => row.state === "DUPLICATE").length;
+    const invalidRows = previewRows.filter(row => row.state === "INVALID").length;
+    const batch = await prisma.importBatch.create({
+      data: {
+        fileName, fileType: path.extname(fileName).slice(1).toLowerCase(), status: "PREVIEW",
+        totalRows: sourceRows.length, validRows, invalidRows, duplicateRows,
+        previewData: previewRows as unknown as Prisma.InputJsonValue,
+        errors: errors as unknown as Prisma.InputJsonValue,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
+      }
+    });
+    res.status(201).json({
+      id: batch.id, fileName: batch.fileName, status: batch.status,
+      totalRows: batch.totalRows, validRows, invalidRows, duplicateRows,
+      preview: previewRows.slice(0, 30)
+    });
+  } catch (error) {
+    if (error instanceof Error && /CSV|JSON|arquivo|cabeçalho|formato/i.test(error.message)) {
+      res.status(400).json({ error: error.message }); return;
+    }
+    next(error);
+  }
+});
+
+app.post("/api/imports/:id/commit", async (req, res, next) => {
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const batch = await tx.importBatch.findUnique({ where: { id: req.params.id } });
+      if (!batch) return { status: "NOT_FOUND" as const };
+      if (batch.status === "COMMITTED") return {
+        status: "COMMITTED" as const, alreadyCommitted: true, importedRows: batch.importedRows,
+        duplicateRows: batch.duplicateRows + batch.skippedDuplicates, invalidRows: batch.invalidRows
+      };
+      if (batch.status !== "PREVIEW" || batch.expiresAt <= new Date()) return { status: "EXPIRED" as const };
+      const claim = await tx.importBatch.updateMany({
+        where: { id: batch.id, status: "PREVIEW" }, data: { status: "PROCESSING" }
+      });
+      if (claim.count !== 1) return { status: "CONFLICT" as const };
+      const rows = Array.isArray(batch.previewData) ? batch.previewData as unknown as PreviewRow[] : [];
+      const ready = rows.filter(row => row.state === "READY" && row.data);
+      const inserted = ready.length ? await tx.opportunity.createMany({
+        data: ready.map(row => ({ ...row.data!, status: "Nova", importBatchId: batch.id })),
+        skipDuplicates: true
+      }) : { count: 0 };
+      const skipped = Math.max(0, ready.length - inserted.count);
+      await tx.importBatch.update({
+        where: { id: batch.id }, data: {
+          status: "COMMITTED", importedRows: inserted.count, skippedDuplicates: skipped, committedAt: new Date()
+        }
+      });
+      await tx.notification.create({
+        data: {
+          title: "Importação de oportunidades concluída",
+          body: batch.fileName + ": " + inserted.count + " importadas, " +
+            (batch.duplicateRows + skipped) + " duplicadas e " + batch.invalidRows + " inválidas."
+        }
+      });
+      return {
+        status: "COMMITTED" as const, alreadyCommitted: false, importedRows: inserted.count,
+        duplicateRows: batch.duplicateRows + skipped, invalidRows: batch.invalidRows
+      };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if (result.status === "NOT_FOUND") { res.status(404).json({ error: "Lote de importação não encontrado." }); return; }
+    if (result.status === "EXPIRED") { res.status(409).json({ error: "A prévia expirou. Envie o arquivo novamente." }); return; }
+    if (result.status === "CONFLICT") { res.status(409).json({ error: "Este lote já está sendo processado." }); return; }
+    res.json(result);
+  } catch (error) { next(error); }
 });
 
 app.get("/api/proposals", async (_req, res, next) => {
