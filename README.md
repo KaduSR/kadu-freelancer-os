@@ -104,6 +104,12 @@ Especificação UX: [docs/central-de-fontes-ux.md](docs/central-de-fontes-ux.md)
 
 Nenhuma senha de marketplace deve ser armazenada. Envio automático de propostas e mensagens permanece desativado.
 
+## Importação de oportunidades
+
+A Central de Fontes aceita CSV e JSON pelo navegador. O backend cria uma prévia, valida campos, detecta duplicidades e exige confirmação antes de persistir as oportunidades. Limites: 1,5 MB e 500 registros por arquivo; prévias expiram em 24 horas.
+
+Formato, cabeçalhos reconhecidos e exemplos: [docs/opportunity-import-format.md](docs/opportunity-import-format.md).
+
 ## Desenvolvimento local
 
 Frontend:
