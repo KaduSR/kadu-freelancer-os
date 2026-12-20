@@ -108,12 +108,18 @@ function readImportField(row: Record<string, unknown>, aliases: string[]): unkno
 
 function makeDedupeKey(platform: string, title: string, company: string, url: string | null): string {
   if (url) {
-    const parsed = new URL(url);
-    parsed.hash = "";
-    for (const key of [...parsed.searchParams.keys()]) {
-      if (/^(utm_|gclid$|fbclid$|ref$)/i.test(key)) parsed.searchParams.delete(key);
+    try {
+      const parsed = new URL(url);
+      if (["http:", "https:"].includes(parsed.protocol) && !parsed.username && !parsed.password) {
+        parsed.hash = "";
+        for (const key of [...parsed.searchParams.keys()]) {
+          if (/^(utm_|gclid$|fbclid$|ref$)/i.test(key)) parsed.searchParams.delete(key);
+        }
+        return sha256(platform.toLowerCase() + "|" + parsed.toString().toLowerCase());
+      }
+    } catch {
+      // Legacy records may contain malformed URLs; fall back to stable text fields.
     }
-    return sha256(platform.toLowerCase() + "|" + parsed.toString().toLowerCase());
   }
   return sha256([platform, title, company].map(normalizeImportKey).join("|"));
 }
