@@ -47,7 +47,7 @@ Usar um resultado diferente para cada variável. Guardar o valor de `OWNER_SETUP
 2. Aguardar `db` ficar healthy; o serviço `app` roda `prisma migrate deploy` na inicialização.
 3. Abrir `https://freelancer.kadudev.com/setup`.
 4. Inserir o código de setup, seu e-mail e uma senha forte (14+ caracteres).
-5. Depois do cadastro, `/setup` passa a recusar novas contas; apagar `OWNER_SETUP_TOKEN` do ambiente e redeploy.
+5. Depois do cadastro, `/setup` passa a recusar novas contas mesmo que o token continue definido. Guarde o token em local seguro ou substitua-o por outro segredo aleatório após o provisionamento.
 6. Usar `/login`.
 
 ## Hermes Agent — instalação e ativação
