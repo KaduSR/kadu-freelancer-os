@@ -104,6 +104,13 @@ Especificação UX: [docs/central-de-fontes-ux.md](docs/central-de-fontes-ux.md)
 
 Nenhuma senha de marketplace deve ser armazenada. Envio automático de propostas e mensagens permanece desativado.
 
+## Roadmap e backlog
+
+- [Backlog Playwright e ingestão de oportunidades](docs/playwright-and-opportunity-ingestion-backlog.md)
+- [Central de Fontes — UX](docs/central-de-fontes-ux.md)
+- [Formato de importação CSV/JSON](docs/opportunity-import-format.md)
+- [Execução Playwright E2E](docs/playwright-e2e.md)
+
 ## Importação de oportunidades
 
 A Central de Fontes aceita CSV e JSON pelo navegador. O backend cria uma prévia, valida campos, detecta duplicidades e exige confirmação antes de persistir as oportunidades. Limites: 1,5 MB e 500 registros por arquivo; prévias expiram em 24 horas.
