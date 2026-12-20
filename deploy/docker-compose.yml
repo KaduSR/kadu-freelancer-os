@@ -1,9 +1,18 @@
-# Hostinger Docker Manager default Traefik shared network/resolver.
-# Preserve the existing Traefik project; this is a separate Compose project.
 services:
   freelancer-web:
-    image: ghcr.io/kadusr/kadu-freelancer-os:frontend-latest
+    image: node:22-alpine
     restart: unless-stopped
+    working_dir: /app
+    command:
+      - sh
+      - -c
+      - >-
+        apk add --no-cache git &&
+        rm -rf /app/* /app/.[!.]* /app/..?* &&
+        git clone --depth 1 --branch main https://github.com/KaduSR/kadu-freelancer-os.git /app &&
+        npm install --no-audit --no-fund &&
+        npm run build &&
+        npx --yes serve -s dist -l 4173
     networks:
       - traefik-proxy
     labels:
@@ -12,7 +21,7 @@ services:
       - "traefik.http.routers.kadu-freelancer.entrypoints=websecure"
       - "traefik.http.routers.kadu-freelancer.tls=true"
       - "traefik.http.routers.kadu-freelancer.tls.certresolver=letsencrypt"
-      - "traefik.http.services.kadu-freelancer.loadbalancer.server.port=80"
+      - "traefik.http.services.kadu-freelancer.loadbalancer.server.port=4173"
       - "traefik.docker.network=traefik-proxy"
 networks:
   traefik-proxy:
