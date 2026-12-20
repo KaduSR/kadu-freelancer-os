@@ -88,12 +88,23 @@ model Proposal {
   budget        String?
   content       String      @default("")
   opportunityId String?
+  origin        String      @default("MANUAL")
+  approvedAt    DateTime?
+  sentAt        DateTime?
+  rejectedAt    DateTime?
+  manualSendConfirmed Boolean @default(false)
+  estimatedDays Int?
+  reviewNotes   String?
+  rejectionReason String?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
 
   @@index([status])
+  @@index([origin])
   @@index([createdAt])
+  @@index([approvedAt])
+  @@index([sentAt])
 }
 
 model Notification {
