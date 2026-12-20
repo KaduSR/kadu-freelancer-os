@@ -9,8 +9,7 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "noImplicitOverride": true,
-    "verbatimModuleSyntax": true
+    "noImplicitOverride": true
   },
   "include": [
     "src/**/*.ts"
