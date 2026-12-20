@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  sessions     Session[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Opportunity {
+  id          String   @id @default(cuid())
+  title       String
+  company     String   @default("Não informado")
+  platform    String
+  budget      String   @default("A definir")
+  fit         Int?
+  skills      String[] @default([])
+  status      String   @default("Nova")
+  posted      String   @default("agora")
+  level       String   @default("A avaliar")
+  url         String?
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  proposals   Proposal[]
+
+  @@index([platform])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Proposal {
+  id            String      @id @default(cuid())
+  title         String
+  platform      String
+  status        String      @default("Rascunho")
+  budget        String?
+  content       String      @default("")
+  opportunityId String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  title     String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model AgentEvent {
+  id        String   @id @default(cuid())
+  source    String
+  event     String
+  payload   Json
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
