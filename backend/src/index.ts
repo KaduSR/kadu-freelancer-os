@@ -668,7 +668,6 @@ app.post("/api/imports/:id/commit", async (req, res, next) => {
 
 
 const PROPOSAL_PLATFORMS = ["Workana", "99Freelas", "Upwork", "Fiverr"] as const;
-const PROPOSAL_STATUSES = ["Rascunho", "Pendente de revisão", "Aprovada", "Enviada manualmente", "Rejeitada"] as const;
 
 app.get("/api/proposals", async (_req, res, next) => {
   try {
@@ -882,12 +881,13 @@ function createMcpServer(): McpServer {
       platform: z.enum(["Workana", "99Freelas", "Upwork", "Fiverr"]),
       content: z.string().max(20000),
       budget: z.string().max(120).optional(),
-      opportunityId: z.string().optional()
+      opportunityId: z.string().optional(),
+      estimatedDays: z.number().int().min(1).max(365).optional()
     }
-  }, async ({ title, platform, content, budget, opportunityId }) => {
+  }, async ({ title, platform, content, budget, opportunityId, estimatedDays }) => {
     const row = await prisma.proposal.create({
       data: {
-        title, platform, content, budget, opportunityId,
+        title, platform, content, budget, opportunityId, estimatedDays,
         origin: "HERMES",
         status: content.trim().length >= 30 ? "Pendente de revisão" : "Rascunho"
       }
