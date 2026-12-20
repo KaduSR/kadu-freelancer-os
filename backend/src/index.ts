@@ -888,6 +888,15 @@ function createMcpServer(): McpServer {
       estimatedDays: z.number().int().min(1).max(365).optional()
     }
   }, async ({ title, platform, content, budget, opportunityId, estimatedDays }) => {
+    if (opportunityId) {
+      const opportunity = await prisma.opportunity.findUnique({ where: { id: opportunityId } });
+      if (!opportunity) {
+        return { content: [{ type: "text", text: "Opportunity not found." }] };
+      }
+      if (opportunity.platform !== platform) {
+        return { content: [{ type: "text", text: "Proposal platform must match the linked opportunity." }] };
+      }
+    }
     const row = await prisma.proposal.create({
       data: {
         title, platform, content, budget, opportunityId, estimatedDays,
