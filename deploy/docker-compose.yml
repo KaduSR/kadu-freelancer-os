@@ -1,18 +1,20 @@
-# Deploy only after inspecting the existing Traefik network and certificate resolver.
+# Hostinger Docker Manager default Traefik shared network/resolver.
+# Preserve the existing Traefik project; this is a separate Compose project.
 services:
   freelancer-web:
     image: ghcr.io/kadusr/kadu-freelancer-os:frontend-latest
     restart: unless-stopped
-    networks: [traefik]
+    networks:
+      - traefik-proxy
     labels:
       - "traefik.enable=true"
-      - 'traefik.http.routers.kadu-freelancer.rule=Host("freelancer.kadudev.com")'
+      - 'traefik.http.routers.kadu-freelancer.rule=Host(`freelancer.kadudev.com`)'
       - "traefik.http.routers.kadu-freelancer.entrypoints=websecure"
       - "traefik.http.routers.kadu-freelancer.tls=true"
-      - "traefik.http.routers.kadu-freelancer.tls.certresolver=REPLACE_WITH_EXISTING_RESOLVER"
+      - "traefik.http.routers.kadu-freelancer.tls.certresolver=letsencrypt"
       - "traefik.http.services.kadu-freelancer.loadbalancer.server.port=80"
-      - "traefik.docker.network=REPLACE_WITH_EXISTING_NETWORK"
+      - "traefik.docker.network=traefik-proxy"
 networks:
-  traefik:
+  traefik-proxy:
     external: true
-    name: REPLACE_WITH_EXISTING_NETWORK
+    name: traefik-proxy
