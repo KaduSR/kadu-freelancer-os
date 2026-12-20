@@ -43,7 +43,7 @@ test("CSV import preview, deduplication and commit are persistent and idempotent
       },
       body: JSON.stringify({ email: "ci-owner@example.test", password: "ci-password-strong-12345" }),
     });
-    assert.equal(setup.status, 201, await setup.text());
+    if (setup.status !== 201) throw new Error("Setup failed: " + await setup.text());
     const setCookie = setup.headers.get("set-cookie");
     assert.ok(setCookie, "setup must return a session cookie");
     cookie = setCookie.split(";")[0];
@@ -60,7 +60,7 @@ test("CSV import preview, deduplication and commit are persistent and idempotent
       headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
       body: JSON.stringify({ fileName: "opportunities.csv", content: csv, defaultPlatform: "Workana" }),
     });
-    assert.equal(previewResponse.status, 201, await previewResponse.text());
+    if (previewResponse.status !== 201) throw new Error("Import preview failed: " + await previewResponse.text());
     const preview = await previewResponse.json();
     assert.equal(preview.totalRows, 3);
     assert.equal(preview.validRows, 1);
@@ -72,7 +72,7 @@ test("CSV import preview, deduplication and commit are persistent and idempotent
       headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
       body: "{}",
     });
-    assert.equal(commitResponse.status, 200, await commitResponse.text());
+    if (commitResponse.status !== 200) throw new Error("Import commit failed: " + await commitResponse.text());
     const committed = await commitResponse.json();
     assert.equal(committed.importedRows, 1);
     assert.equal(committed.duplicateRows, 1);
@@ -100,7 +100,7 @@ test("CSV import preview, deduplication and commit are persistent and idempotent
       headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
       body: "{}",
     });
-    assert.equal(analysisResponse.status, 200, await analysisResponse.text());
+    if (analysisResponse.status !== 200) throw new Error("Opportunity analysis failed: " + await analysisResponse.text());
     const analysis = await analysisResponse.json();
     assert.ok(analysis.fit > 0 && analysis.fit <= 100);
     assert.ok(analysis.matchedSkills.includes("Node.js"));
