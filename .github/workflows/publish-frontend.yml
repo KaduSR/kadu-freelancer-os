@@ -2,7 +2,7 @@ name: Publish frontend image
 on:
   push:
     branches: [main]
-    paths: ["src/**","index.html","package.json","package-lock.json","Dockerfile","nginx.conf",".github/workflows/publish-frontend.yml"]
+    paths: ["src/**","backend/**","index.html","package.json","package-lock.json","Dockerfile","nginx.conf",".dockerignore",".github/workflows/publish-frontend.yml"]
   workflow_dispatch:
 permissions:
   contents: read
