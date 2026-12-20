@@ -738,7 +738,7 @@ app.patch("/api/proposals/:id", async (req, res, next) => {
     if (req.body?.estimatedDays === null) data.estimatedDays = null;
     else if (Number.isInteger(req.body?.estimatedDays) && req.body.estimatedDays > 0 && req.body.estimatedDays <= 365) data.estimatedDays = req.body.estimatedDays;
     if (typeof req.body?.reviewNotes === "string") data.reviewNotes = req.body.reviewNotes.slice(0, 2000);
-    const changesContent = typeof req.body?.content === "string" || typeof req.body?.title === "string" || typeof req.body?.budget === "string";
+    const changesContent = typeof req.body?.content === "string" || typeof req.body?.title === "string" || typeof req.body?.budget === "string" || req.body?.estimatedDays !== undefined;
     if (changesContent && current.status === "Aprovada") {
       data.status = "Pendente de revisão";
       data.approvedAt = null;
@@ -800,12 +800,14 @@ app.post("/api/proposals/:id/mark-sent", async (req, res, next) => {
     if (current.status !== "Aprovada" || !current.approvedAt) {
       res.status(409).json({ error: "A proposta precisa ser aprovada antes de registrar o envio manual." }); return;
     }
-    const row = await prisma.$transaction(async tx => {
-      const updated = await tx.proposal.update({
-        where: { id: current.id },
-        data: { status: "Enviada manualmente", sentAt: new Date(), manualSendConfirmed: true },
-        include: { opportunity: true }
+    const result = await prisma.$transaction(async tx => {
+      const claimed = await tx.proposal.updateMany({
+        where: { id: current.id, status: "Aprovada", approvedAt: { not: null } },
+        data: { status: "Enviada manualmente", sentAt: new Date(), manualSendConfirmed: true }
       });
+      if (claimed.count !== 1) return null;
+      const updated = await tx.proposal.findUnique({ where: { id: current.id }, include: { opportunity: true } });
+      if (!updated) throw new Error("Proposal disappeared during manual-send registration.");
       if (updated.opportunityId) {
         await tx.opportunity.update({ where: { id: updated.opportunityId }, data: { status: "Proposta enviada" } });
       }
@@ -814,7 +816,8 @@ app.post("/api/proposals/:id/mark-sent", async (req, res, next) => {
       });
       return updated;
     });
-    res.json(row);
+    if (!result) { res.status(409).json({ error: "A aprovação foi alterada. Revise a proposta novamente." }); return; }
+    res.json(result);
   } catch (error) { next(error); }
 });
 
