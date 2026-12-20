@@ -8,7 +8,7 @@ Dashboard pessoal para centralizar prospecção, análise de oportunidades, prop
 - Charts: Recharts
 - Icons: Lucide React
 - UI identity: Kadu Dev Gold Standard
-- Runtime: Docker + Nginx
+- Initial VPS runtime: Node.js 22 + Vite build + static serving
 - Planned backend after UI approval: NestJS + PostgreSQL + Prisma
 - Planned AI provider: Google Gemini
 
@@ -28,28 +28,23 @@ Requires Node.js 22 or later.
 
 ## Docker
 
+The standalone Dockerfile builds a static Nginx image:
+
 - docker build -t kadu-freelancer-os:frontend .
 - docker run --rm -p 8080:80 kadu-freelancer-os:frontend
 
-## Deploy
+## Initial Hostinger deployment
 
-The GitHub Actions workflow builds and publishes the frontend image to GHCR on changes to main.
+The initial VPS Compose deployment uses the public `node:22-alpine` image, clones this public repository, builds the frontend on container startup and serves the generated static files. This avoids the current GitHub Container Registry package-scope limitation.
 
-The repository visibility and GHCR container package visibility are separate. Before the Hostinger VPS can pull the image anonymously, change the container package visibility to **Public** in GitHub Packages:
-1. Open https://github.com/users/KaduSR/packages/container/package/kadu-freelancer-os
-2. Open **Package settings**.
-3. In **Danger Zone**, choose **Change visibility** → **Public**.
-4. Confirm the change.
+The separate Compose project connects to the existing Hostinger Traefik network `traefik-proxy` and uses the `letsencrypt` certificate resolver. It does not replace the existing Traefik project.
 
-Then confirm the DNS A record in the authoritative Cloudflare zone:
+Before domain access works, configure the DNS A record in the authoritative Cloudflare zone:
+
 - Name: freelancer
 - Type: A
 - Content: 187.77.230.183
 - Proxy: DNS only during initial certificate issuance
-
-The Hostinger Traefik defaults for this VPS template use the shared `traefik-proxy` Docker network and the `letsencrypt` certificate resolver. See `deploy/docker-compose.yml`.
-
-Deploy as a separate Compose project; do not replace the existing Traefik project.
 
 ## Roadmap
 
@@ -58,7 +53,7 @@ Deploy as a separate Compose project; do not replace the existing Traefik projec
 3. Backend, database and authentication.
 4. Gemini analysis and proposal generation.
 5. Official integrations where access is approved.
-6. Production hardening, backups and monitoring.
+6. Production Docker image, CI/CD deployment, hardening, backups and monitoring.
 
 ## Marketplace compliance
 
