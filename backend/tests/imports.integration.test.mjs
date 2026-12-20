@@ -95,6 +95,17 @@ test("CSV import preview, deduplication and commit are persistent and idempotent
     assert.equal(opportunities.length, 1);
     assert.equal(opportunities[0].title, "Integração Node.js");
 
+    const analysisResponse = await fetch(baseUrl + "/api/opportunities/" + opportunities[0].id + "/analyze", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: "{}",
+    });
+    assert.equal(analysisResponse.status, 200, await analysisResponse.text());
+    const analysis = await analysisResponse.json();
+    assert.ok(analysis.fit > 0 && analysis.fit <= 100);
+    assert.ok(analysis.matchedSkills.includes("Node.js"));
+    assert.ok(analysis.matchedSkills.includes("REST APIs"));
+
     const historyResponse = await fetch(baseUrl + "/api/imports", { headers: { cookie } });
     assert.equal(historyResponse.status, 200);
     const history = await historyResponse.json();
