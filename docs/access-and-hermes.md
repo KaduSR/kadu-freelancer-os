@@ -103,13 +103,14 @@ A URL interna `http://app:3000/mcp` depende do serviço `app` e do Hermes estare
 docker exec -it hermes-agent-hermes-1 hermes config show
 docker exec -it hermes-agent-hermes-1 hermes chat
 ```
-A conexão está validada somente quando o Hermes descobre as seis ferramentas MCP e consegue executar uma chamada de leitura e uma análise de oportunidade.
+A conexão está validada somente quando o Hermes descobre as sete ferramentas MCP e consegue executar uma chamada de leitura e uma análise de oportunidade.
 
 Ferramentas MCP planejadas/implementadas na API:
 - `list_opportunities`: leitura.
+- `list_opportunities_for_proposal`: lista oportunidades abertas sem proposta ativa, sem consultar marketplaces externos.
 - `get_opportunity`: leitura.
 - `analyze_opportunity_fit`: calcula e persiste pontuação determinística de aderência, com habilidades correspondentes e lacunas.
-- `create_proposal_draft`: cria rascunho de origem HERMES em `Pendente de revisão`; nunca aprova nem envia ao marketplace.
+- `create_proposal_draft`: cria rascunho de origem HERMES em `Pendente de revisão`, evitando duplicar propostas ativas; nunca aprova nem envia ao marketplace.
 - `update_pipeline_status`: altera status interno.
 - `notify_workspace`: cria notificação interna.
 
