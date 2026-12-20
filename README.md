@@ -90,6 +90,8 @@ Foi analisado o perfil [felipeAguiarCode](https://github.com/felipeAguiarCode?ta
 - Prompt Vault: não priorizar; README no estado analisado é apenas boilerplate Lovable.
 Relatório: [docs/github-project-review.md](docs/github-project-review.md).
 
+Backlog de execução do Playwright, ingestão CSV/JSON, fontes autorizadas, Match Engine e integração Hermes: [docs/playwright-and-opportunity-ingestion-backlog.md](docs/playwright-and-opportunity-ingestion-backlog.md).
+
 ## Marketplaces
 
 - Workana e 99Freelas: captura manual/importação até haver método oficial autorizado.
