@@ -1,19 +1,57 @@
 services:
-  freelancer-web:
-    image: ghcr.io/kadusr/kadu-freelancer-os:frontend-1be62d1055a152a1e69920f35570dd0864dcfa79
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kadu_freelancer
+      POSTGRES_USER: kadu
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    volumes:
+      - kadu-postgres-data:/var/lib/postgresql/data
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kadu -d kadu_freelancer"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  app:
+    image: ghcr.io/kadusr/kadu-freelancer-os:frontend-b5900154f759a895b533b3d42dce262233e3a4d1
     pull_policy: always
     restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      APP_ORIGIN: https://freelancer.kadudev.com
+      COOKIE_SECURE: "true"
+      SESSION_TTL_HOURS: "168"
+      DATABASE_URL: postgresql://kadu:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/kadu_freelancer?schema=public
+      OWNER_SETUP_TOKEN: ${OWNER_SETUP_TOKEN:?OWNER_SETUP_TOKEN is required}
+      MCP_API_TOKEN: ${MCP_API_TOKEN:?MCP_API_TOKEN is required}
     networks:
       - traefik-proxy
+      - data
     labels:
       - "traefik.enable=true"
       - 'traefik.http.routers.kadu-freelancer.rule=Host(`freelancer.kadudev.com`)'
       - "traefik.http.routers.kadu-freelancer.entrypoints=websecure"
       - "traefik.http.routers.kadu-freelancer.tls=true"
       - "traefik.http.routers.kadu-freelancer.tls.certresolver=letsencrypt"
-      - "traefik.http.services.kadu-freelancer.loadbalancer.server.port=80"
+      - "traefik.http.services.kadu-freelancer.loadbalancer.server.port=3000"
       - "traefik.docker.network=traefik-proxy"
+
 networks:
   traefik-proxy:
     external: true
     name: traefik-proxy
+  data:
+    internal: true
+
+volumes:
+  kadu-postgres-data:
+    name: kadu-postgres-data
