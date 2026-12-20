@@ -67,3 +67,10 @@ Use the Compose files in their respective project directories on the VPS.
 ## Marketplace compliance
 
 No scraping, browser automation for extraction, or automatic proposal/message submission. Use official approved APIs or user-driven manual import. All proposals must be reviewed and submitted by the user.
+
+
+## Access control and Hermes
+
+The `/login` page is currently a visual-only preview. It does not authenticate users or protect the Workspace. Do not enter real credentials there. Production access must be enabled through a single-owner backend session before real user or marketplace data is stored.
+
+See [docs/access-and-hermes.md](docs/access-and-hermes.md) for the single-user authentication design, marketplace OAuth/manual-import plan, and private Hermes/MCP communication architecture.
