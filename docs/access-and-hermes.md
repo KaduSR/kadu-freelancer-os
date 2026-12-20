@@ -109,16 +109,26 @@ Ferramentas MCP planejadas/implementadas na API:
 - `list_opportunities`: leitura.
 - `get_opportunity`: leitura.
 - `analyze_opportunity_fit`: calcula e persiste pontuação determinística de aderência, com habilidades correspondentes e lacunas.
-- `create_proposal_draft`: cria rascunho; nunca envia ao marketplace.
+- `create_proposal_draft`: cria rascunho de origem HERMES em `Pendente de revisão`; nunca aprova nem envia ao marketplace.
 - `update_pipeline_status`: altera status interno.
 - `notify_workspace`: cria notificação interna.
 
-Hermes não terá acesso direto ao PostgreSQL nem a tokens OAuth de marketplaces. O envio de propostas e mensagens permanece manual.
+Hermes não terá acesso direto ao PostgreSQL nem a tokens OAuth de marketplaces. Ele pode criar rascunhos, mas não possui ferramenta de aprovação ou registro de envio. A aprovação é uma rota REST exclusiva da sessão do proprietário; registrar o envio exige confirmação humana explícita. Não coletar, importar ou armazenar cookies de sessão de marketplaces.
 
 Documentação oficial:
 - Hermes Docker: https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/docker.md
 - Hermes MCP: https://github.com/NousResearch/hermes-agent/blob/main/skills/autonomous-ai-agents/hermes-agent/references/native-mcp.md
 - Gemini no Hermes: https://github.com/NousResearch/hermes-agent/blob/main/website/docs/guides/google-gemini.md
+
+## Central de Propostas e revisão humana
+
+Fluxo: `Oportunidade → Match Engine → rascunho Hermes → Pendente de revisão → Aprovada → Enviada manualmente`.
+
+- O proprietário edita o texto e pode aprovar/rejeitar.
+- Qualquer edição de conteúdo, título ou orçamento depois da aprovação invalida a aprovação e exige nova revisão.
+- O botão de registro de envio só aparece depois da aprovação e apenas grava a confirmação de que o proprietário enviou pela plataforma.
+- Nenhuma requisição de envio é feita para Workana, 99Freelas, Upwork ou Fiverr.
+- Consulte [docs/proposal-approval-workflow.md](proposal-approval-workflow.md) para estados, endpoints, dados de auditoria e política de acesso.
 
 ## Marketplaces
 
