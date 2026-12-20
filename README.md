@@ -8,84 +8,95 @@ Workspace pessoal para prospecção, análise e gestão de oportunidades freelan
 - API: Node.js + Express + Prisma
 - Banco: PostgreSQL
 - Proxy/TLS: Traefik + Let's Encrypt
-- Agente: Hermes via MCP Streamable HTTP
+- Agente: Hermes Agent oficial via MCP Streamable HTTP
 
-## Funcionalidades operacionais
+## Estado do projeto
+
+**Código full-stack e imagem Docker compilados.** O domínio ainda serve o container de frontend anterior, pois o stack PostgreSQL/API exige três segredos adicionados ao ambiente do projeto Hostinger antes do redeploy.
+
+**Hermes foi instalado na VPS** em um projeto Docker independente:
+- Container: `hermes-agent-hermes-1`
+- Image: `nousresearch/hermes-agent:stable`
+- Volume persistente: `hermes-agent-data`
+- Rede: `traefik-proxy`
+- Portas públicas: nenhuma.
+
+O gateway inicia sob supervisão. A autenticação do provedor de IA e a conexão MCP ao Kadu OS ainda precisam ser configuradas após o deploy do backend.
+
+## Funcionalidades implementadas no código
 
 - Conta única do proprietário, criada pelo fluxo `/setup`.
-- Login com senha Argon2id e sessão armazenada no PostgreSQL.
+- Login com senha Argon2id, mínimo de 14 caracteres e sessão persistida no PostgreSQL.
 - Cookie de sessão HttpOnly, Secure e SameSite=Strict.
 - Sem cadastro público ou senha padrão.
 - Captura, consulta, atualização de status e remoção de oportunidades.
-- Dados persistidos no PostgreSQL.
+- Dados de oportunidades persistidos no PostgreSQL.
 - Propostas e notificações por API.
-- MCP protegido por token de serviço para integração com Hermes.
-- O Hermes pode consultar oportunidades, criar rascunhos, atualizar pipeline e criar notificações. Não pode enviar propostas ou mensagens em marketplaces.
+- MCP Streamable HTTP protegido por token de serviço.
+- Ferramentas Hermes: leitura de oportunidades, criação de rascunhos, atualização de pipeline e notificação interna.
+- O Hermes não pode enviar propostas nem mensagens em marketplaces.
 
-## Primeiro acesso
+## Primeiro deploy full-stack
 
-1. Configure os três segredos obrigatórios na implantação da VPS: `DB_PASSWORD`, `OWNER_SETUP_TOKEN` e `MCP_API_TOKEN`.
-2. Acesse `https://freelancer.kadudev.com/setup`.
-3. Informe o código de configuração, seu e-mail e uma senha com pelo menos 14 caracteres.
-4. Depois da criação do proprietário, o endpoint de setup passa a recusar novos cadastros.
+No projeto `kadu-freelancer-os` do Docker Manager da Hostinger, adicionar estas variáveis antes de aplicar `deploy/docker-compose.yml`:
+
+- `DB_PASSWORD` — senha forte do PostgreSQL.
+- `OWNER_SETUP_TOKEN` — código aleatório para criar o primeiro usuário.
+- `MCP_API_TOKEN` — token Bearer dedicado ao Hermes.
+
+Gerar três valores distintos com `openssl rand -hex 32` na VPS. Não commitar esses valores.
+
+A Compose publica somente o serviço web atrás do Traefik. PostgreSQL fica em rede interna sem porta publicada. O volume `kadu-postgres-data` preserva os dados.
+
+1. Aplique o Compose full-stack após definir os três valores.
+2. Aguarde o banco ficar healthy e a migração Prisma concluir.
+3. Acesse `https://freelancer.kadudev.com/setup`.
+4. Informe token, e-mail e senha de 14 ou mais caracteres.
 5. Entre em `/login`.
 
-Não reutilize o código de configuração depois de criar a conta. Não coloque segredos no repositório ou no navegador.
+## Configurar o Hermes
 
-## Variáveis de ambiente
+A instalação está feita, mas o modelo e o MCP ainda não estão autenticados.
 
-Obrigatórias:
-- `DB_PASSWORD`
-- `OWNER_SETUP_TOKEN` — segredo de uso único para provisionar o primeiro usuário.
-- `MCP_API_TOKEN` — token Bearer para o Hermes.
+Via SSH na VPS:
+```bash
+docker exec -it hermes-agent-hermes-1 hermes setup
+docker exec -it hermes-agent-hermes-1 hermes model
+```
 
-Geradas pela configuração Compose:
-- `DATABASE_URL`
-- `APP_ORIGIN`
-- `COOKIE_SECURE`
-- `SESSION_TTL_HOURS`
+Para Gemini, o Hermes suporta `GOOGLE_API_KEY` ou `GEMINI_API_KEY` em `/opt/data/.env`. Também são suportados outros provedores; escolha o que será utilizado e guarde o segredo fora do GitHub.
 
-## Hermes Agent
-
-Endpoint MCP Streamable HTTP:
-
-`https://freelancer.kadudev.com/mcp`
-
-Adicionar em `~/.hermes/config.yaml`:
+Após aplicar a API full-stack e definir `MCP_API_TOKEN` em `/opt/data/.env` do Hermes, configurar `/opt/data/config.yaml`:
 
 ```yaml
 mcp_servers:
   kadu_freelancer:
-    url: "https://freelancer.kadudev.com/mcp"
+    url: "http://app:3000/mcp"
     headers:
       Authorization: "Bearer ${MCP_API_TOKEN}"
-    timeout: 120
+    timeout: 180
     connect_timeout: 30
-    tools:
-      include:
-        - list_opportunities
-        - get_opportunity
-        - create_proposal_draft
-        - update_pipeline_status
-        - notify_workspace
 ```
 
-Armazene `MCP_API_TOKEN` em `~/.hermes/.env` e não diretamente no arquivo de configuração. Reinicie o Hermes ou use `/reload mcp`. A conexão precisa ser validada na instalação real do Hermes; não há agente identificado nesta VPS até agora.
+A URL é interna à rede `traefik-proxy`; não publicar o endpoint MCP nem o gateway Hermes diretamente na internet. Validar a descoberta das cinco ferramentas MCP antes de considerar a integração ativa.
 
-Ferramentas MCP:
-- `list_opportunities` (leitura)
-- `get_opportunity` (leitura)
-- `create_proposal_draft` (grava rascunho; não envia)
-- `update_pipeline_status` (grava status interno)
-- `notify_workspace` (notificação interna)
+Documentação detalhada: [Acesso, segurança e Hermes](docs/access-and-hermes.md).
+
+## Pesquisa de reutilização de projetos
+
+Foi analisado o perfil [felipeAguiarCode](https://github.com/felipeAguiarCode?tab=repositories). A proposta não é migrar os aplicativos inteiros:
+- Freela Radar: adaptar o conceito de match por pesos e pipeline PRD → arquitetura → pitch.
+- My Agent Studio: adaptar a modelagem de agentes, guardrails e permissões por ferramenta.
+- Prompt Vault: não priorizar; README no estado analisado é apenas boilerplate Lovable.
+Relatório: [docs/github-project-review.md](docs/github-project-review.md).
 
 ## Marketplaces
 
-- Workana e 99Freelas: captura manual/importação até haver acesso oficial validado.
+- Workana e 99Freelas: captura manual/importação até haver método oficial autorizado.
 - Upwork: credenciais oficiais e OAuth 2.0 após aprovação.
-- Fiverr: solicitar acesso à API; usa OAuth 2.0 com PKCE e escopos aprovados.
+- Fiverr: solicitar acesso à API; usar OAuth 2.0 com PKCE e escopos aprovados.
 
-Nenhuma senha de marketplace deve ser armazenada. Envio automático de proposta ou mensagem permanece desativado.
+Nenhuma senha de marketplace deve ser armazenada. Envio automático de propostas e mensagens permanece desativado.
 
 ## Desenvolvimento local
 
@@ -101,12 +112,12 @@ API:
 - `npx prisma migrate deploy`
 - `npm run build`
 
-Em produção, a imagem única compila o frontend, executa migrações Prisma e serve frontend + API + MCP na porta 3000. O PostgreSQL usa volume persistente independente.
+Em produção, uma imagem compila o frontend, executa migrações Prisma e serve frontend + API + MCP na porta 3000. PostgreSQL usa volume persistente independente.
 
 ## Segurança operacional
 
 - Nunca commitar `.env`, tokens, senhas ou chaves.
 - O endpoint MCP requer Bearer token e nunca usa a sessão do navegador.
 - PostgreSQL não é publicado para a internet.
-- Cookies de sessão são HttpOnly, Secure e SameSite=Strict.
-- Não há fluxo de recuperação por e-mail ainda; altere a senha autenticado via `POST /api/auth/change-password`.
+- A autenticação ainda precisa ser implantada no domínio antes de considerar o Workspace protegido.
+- MFA TOTP, recuperação de senha, trilha de auditoria detalhada e Cloudflare Access permanecem pendentes.
