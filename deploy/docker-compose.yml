@@ -1,6 +1,6 @@
 services:
   freelancer-web:
-    image: ghcr.io/kadusr/kadu-freelancer-os:frontend-437adfda1f9c4c6ea2f79ee0660a2154b589212a
+    image: ghcr.io/kadusr/kadu-freelancer-os:frontend-1be62d1055a152a1e69920f35570dd0864dcfa79
     pull_policy: always
     restart: unless-stopped
     networks:
