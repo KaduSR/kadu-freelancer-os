@@ -175,9 +175,11 @@ test("CSV import preview, deduplication and commit are persistent and idempotent
     assert.ok(sent.sentAt);
     assert.equal(sent.manualSendConfirmed, true);
 
-    const updatedOpportunityResponse = await fetch(baseUrl + "/api/opportunities/" + opportunities[0].id, { headers: { cookie } });
-    assert.equal(updatedOpportunityResponse.status, 200);
-    const updatedOpportunity = await updatedOpportunityResponse.json();
+    const updatedOpportunitiesResponse = await fetch(baseUrl + "/api/opportunities", { headers: { cookie } });
+    assert.equal(updatedOpportunitiesResponse.status, 200);
+    const updatedOpportunities = await updatedOpportunitiesResponse.json();
+    const updatedOpportunity = updatedOpportunities.find(item => item.id === opportunities[0].id);
+    assert.ok(updatedOpportunity);
     assert.equal(updatedOpportunity.status, "Proposta enviada");
 
     const historyResponse = await fetch(baseUrl + "/api/imports", { headers: { cookie } });
