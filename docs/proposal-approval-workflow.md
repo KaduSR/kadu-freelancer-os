@@ -37,6 +37,31 @@ Todas as oportunidades ficam na entidade `Opportunity`, com `platform`, título,
 
 A Central de Fontes mostra o estado e o método de entrada por plataforma. Não existe campo para colar cookies e não deve ser criado.
 
+## Captura contextual da oportunidade
+
+No cadastro manual, registre:
+- título e plataforma;
+- cliente/empresa, quando divulgado;
+- orçamento informado;
+- URL original;
+- descrição e requisitos do projeto;
+- competências exigidas.
+
+A descrição e as competências são importantes para o Match Engine e para o Hermes. Não invente dados ausentes. Use CSV/JSON quando houver uma lista legítima de oportunidades.
+
+## Regras para o rascunho do Hermes
+
+O agente deve:
+- ler a oportunidade e o resultado do Match Engine;
+- usar apenas fatos profissionais confirmados no perfil/portfólio configurado;
+- destacar a abordagem técnica e entregáveis aderentes à descrição;
+- tratar orçamento e prazo como estimativas sujeitas à aprovação; não inventar valores quando estiverem indefinidos;
+- apontar requisitos que não estejam comprovados no perfil;
+- criar o rascunho como `Pendente de revisão`;
+- nunca aprovar, enviar, responder a clientes ou alterar o estado para `Proposta enviada`.
+
+O proprietário deve conferir escopo, prazo, valor, idioma e afirmações profissionais antes de aprovar. A integração com o Hermes só estará operacional em produção depois de o provedor de IA e o MCP serem configurados e validados.
+
 ## Fluxo de propostas
 
 `Oportunidade → Match Engine → Rascunho Hermes → Pendente de revisão → Aprovação humana → Envio manual → Registro do envio`
