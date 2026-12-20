@@ -180,14 +180,14 @@ test.describe("Central de Propostas com aprovação humana", () => {
 
     await page.getByRole("button", { name: "Propostas" }).click();
     await expect(page.getByRole("heading", { name: "Central de Propostas" })).toBeVisible();
-    await expect(page.getByText("Pendente de revisão")).toBeVisible();
+    await expect(page.locator(".proposal-item").getByText("Pendente de revisão")).toBeVisible();
 
     await page.getByRole("button", { name: /Aprovar conteúdo/ }).click();
-    await expect(page.getByText("Aprovada", { exact: true })).toBeVisible();
+    await expect(page.locator(".proposal-item").getByText("Aprovada", { exact: true })).toBeVisible();
 
     page.on("dialog", dialog => dialog.accept());
     await page.getByRole("button", { name: /Registrar envio manual/ }).click();
-    await expect(page.getByText("Enviada manualmente", { exact: true })).toBeVisible();
+    await expect(page.locator(".proposal-item").getByText("Enviada manualmente", { exact: true })).toBeVisible();
     await expect(page.getByText(/Envio manual registrado no histórico/)).toBeVisible();
   });
 });
