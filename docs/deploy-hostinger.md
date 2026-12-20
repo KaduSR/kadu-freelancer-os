@@ -64,6 +64,25 @@ Hostinger aceita variáveis em linhas `KEY=value` no campo de ambiente do deploy
 
 O setup aceita somente a primeira conta proprietária. Após o provisionamento, substitua o valor de `OWNER_SETUP_TOKEN` por outro valor aleatório no ambiente antes de uma futura recriação do container. Não o deixe documentado no repositório.
 
+## Alternativa: deploy manual via GitHub Actions
+
+O repositório também contém o workflow `.github/workflows/deploy-hostinger.yml`. Ele só executa quando:
+
+- O workflow é iniciado na branch `main`.
+- O campo de confirmação recebe exatamente `DEPLOY`.
+- Os quatro GitHub Secrets abaixo existem.
+
+Configure em GitHub → Settings → Secrets and variables → Actions → New repository secret:
+
+- `HOSTINGER_API_KEY`: API key da Hostinger.
+- `DB_PASSWORD`: mesmo valor que será usado pelo PostgreSQL.
+- `OWNER_SETUP_TOKEN`: token de primeiro provisionamento.
+- `MCP_API_TOKEN`: token Bearer dedicado ao MCP.
+
+Depois, abra Actions → Deploy Kadu Freelancer OS to Hostinger → Run workflow, selecione `main` e digite `DEPLOY`. O workflow aplica o Compose versionado e tenta validar `/healthz`.
+
+Não executar o workflow antes de todos os quatro segredos estarem configurados. O job é serializado para evitar deploys concorrentes.
+
 ## Teste funcional após o deploy
 
 - Abrir `/login` em uma janela anônima; a página inicial protegida deve redirecionar para o login.
