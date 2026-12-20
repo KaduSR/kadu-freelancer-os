@@ -90,6 +90,12 @@ Foi analisado o perfil [felipeAguiarCode](https://github.com/felipeAguiarCode?ta
 - Prompt Vault: não priorizar; README no estado analisado é apenas boilerplate Lovable.
 Relatório: [docs/github-project-review.md](docs/github-project-review.md).
 
+## Central de Fontes
+
+A primeira interface da Central de Fontes apresenta a entrada manual, importação futura CSV/JSON, APIs oficiais pendentes e automação de navegador bloqueada por padrão. Nesta fase, a tela é somente frontend: não há importação, OAuth ou crawler ativo.
+
+Especificação UX: [docs/central-de-fontes-ux.md](docs/central-de-fontes-ux.md).
+
 ## Marketplaces
 
 - Workana e 99Freelas: captura manual/importação até haver método oficial autorizado.
