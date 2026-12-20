@@ -104,6 +104,26 @@ A ferramenta MCP `create_proposal_draft` cria registros com origem `HERMES` e es
 
 O MCP `update_pipeline_status` não permite ao Hermes definir `Proposta enviada`; apenas a ação humana de registro manual realiza essa transição.
 
+## Ciclo de trabalho do Hermes
+
+Quando o MCP estiver ativo, o pedido operacional pode ser:
+
+```text
+Verifique as oportunidades novas do Kadu Freelancer OS.
+Liste as oportunidades sem proposta ativa, analise a compatibilidade,
+priorize as mais aderentes e crie um rascunho para revisão humana
+somente quando houver contexto suficiente. Use apenas fatos profissionais
+verificados. Não envie, aprove, rejeite nem marque nada como enviado.
+```
+
+Ferramentas MCP relevantes:
+- `list_opportunities_for_proposal`: lista oportunidades abertas sem rascunho/proposta ativa.
+- `analyze_opportunity_fit`: registra score, competências encontradas e lacunas.
+- `get_opportunity`: carrega o contexto completo do projeto.
+- `create_proposal_draft`: cria rascunho HERMES pendente de revisão e evita duplicar proposta ativa para a mesma oportunidade.
+
+O Hermes pode ordenar por score e sugerir um limite de compatibilidade, mas essa regra é uma preferência do agente, não uma autorização para coletar dados externos. O agente só conhece oportunidades já cadastradas/importadas no Kadu OS ou trazidas por API oficial autorizada. Ele não monitora páginas de marketplace por cookie.
+
 ## Uso operacional
 
 1. Encontrar a oportunidade na plataforma e cadastrar/importar no Kadu OS.
