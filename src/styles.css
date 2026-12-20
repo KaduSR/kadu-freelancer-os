@@ -194,3 +194,13 @@
 .proposal-audit{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(193,176,135,.1);color:#8fae94;font-size:8px}
 @media(max-width:850px){.proposal-queue-head{align-items:flex-start;flex-direction:column}.proposal-filters{width:100%}.proposal-filters select{max-width:none;flex:1}}
 @media(max-width:640px){.proposal-form,.proposal-queue{padding:14px}.proposal-form-grid{grid-template-columns:1fr;gap:0}.proposal-item-title{flex-direction:column}.proposal-item-meta{justify-content:flex-start}.proposal-actions{align-items:stretch}.proposal-actions .btn{flex:1}.proposal-flow-note{padding:11px}.proposal-filters{flex-direction:column}.proposal-filters select{width:100%}}
+
+/* Rich manual capture for source listings */
+.opportunity-capture-modal{width:min(680px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto}
+.capture-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.opportunity-capture-modal>label{display:grid;gap:7px;margin-bottom:12px;color:#c8c1b4;font-size:10px;font-weight:600}
+.opportunity-capture-modal input,.opportunity-capture-modal select,.opportunity-capture-modal textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid #484437;border-radius:5px;background:#171714;color:#e7e0d4;font:10px var(--body);outline:none}
+.opportunity-capture-modal textarea{resize:vertical;line-height:1.7}
+.opportunity-capture-modal input:focus,.opportunity-capture-modal select:focus,.opportunity-capture-modal textarea:focus{border-color:rgba(215,168,60,.65);box-shadow:0 0 0 2px rgba(215,168,60,.08)}
+.opportunity-description{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:9px 0;color:#aaa395;font-size:9px;line-height:1.6;white-space:pre-wrap}
+@media(max-width:640px){.capture-grid{grid-template-columns:1fr;gap:0}.opportunity-capture-modal{max-height:calc(100vh - 20px)}}
