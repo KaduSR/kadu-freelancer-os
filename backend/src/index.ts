@@ -391,18 +391,40 @@ app.post("/api/opportunities", async (req, res, next) => {
       res.status(400).json({ error: "Título ou plataforma inválidos." });
       return;
     }
+    const company = String(req.body?.company || "Cadastro manual").trim().slice(0, 160);
+    const budget = String(req.body?.budget || "A definir").slice(0, 120);
+    let url: string | null = null;
+    if (req.body?.url) {
+      try {
+        const parsed = new URL(String(req.body.url));
+        if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error("invalid");
+        url = parsed.toString().slice(0, 2048);
+      } catch {
+        res.status(400).json({ error: "Informe uma URL HTTP ou HTTPS válida." });
+        return;
+      }
+    }
+    const duplicate = await prisma.opportunity.findFirst({
+      where: {
+        platform,
+        OR: [
+          ...(url ? [{ url }] : []),
+          { title: { equals: title, mode: "insensitive" }, company: { equals: company, mode: "insensitive" } }
+        ]
+      },
+      select: { id: true, title: true }
+    });
+    if (duplicate) {
+      res.status(409).json({ error: "Esta oportunidade já está cadastrada.", duplicateId: duplicate.id });
+      return;
+    }
     const row = await prisma.opportunity.create({
       data: {
-        title,
-        platform,
-        company: String(req.body?.company || "Cadastro manual").slice(0, 160),
-        budget: String(req.body?.budget || "A definir").slice(0, 120),
-        url: req.body?.url ? String(req.body.url).slice(0, 2048) : null,
+        title, platform, company, budget, url,
+        dedupeKey: makeDedupeKey(platform, title, company, url),
         description: req.body?.description ? String(req.body.description).slice(0, 10000) : null,
         skills: Array.isArray(req.body?.skills) ? req.body.skills.map((x: unknown) => String(x).slice(0, 40)).slice(0, 20) : [],
-        status: "Nova",
-        posted: "agora",
-        level: "A avaliar"
+        status: "Nova", posted: "agora", level: "A avaliar"
       }
     });
     res.status(201).json(row);
@@ -477,10 +499,16 @@ app.post("/api/imports/preview", async (req, res, next) => {
       } else candidates.push({ rowNumber: index + 2, data: normalized.data });
     });
     const keys = [...new Set(candidates.map(item => item.data.dedupeKey))];
-    const existing = keys.length ? await prisma.opportunity.findMany({
-      where: { dedupeKey: { in: keys } }, select: { id: true, dedupeKey: true }
+    const platforms = [...new Set(candidates.map(item => item.data.platform))];
+    const existingRows = platforms.length ? await prisma.opportunity.findMany({
+      where: { platform: { in: platforms } },
+      select: { id: true, title: true, company: true, platform: true, url: true },
+      take: 10000
     }) : [];
-    const existingKeys = new Set(existing.map(item => item.dedupeKey).filter((value): value is string => Boolean(value)));
+    const existingKeySet = new Set(existingRows.map(item =>
+      makeDedupeKey(item.platform, item.title, item.company, item.url)
+    ));
+    const existingKeys = existingKeySet;
     const seen = new Set<string>();
     for (const candidate of candidates) {
       if (existingKeys.has(candidate.data.dedupeKey)) {
