@@ -7,7 +7,8 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate deploy"
+    "prisma:migrate": "prisma migrate deploy",
+    "test:integration": "node --test tests/imports.integration.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.5",

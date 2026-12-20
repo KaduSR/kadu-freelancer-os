@@ -1,0 +1,85 @@
+name: Validate Kadu Freelancer OS
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ["**"]
+    paths:
+      - "src/**"
+      - "backend/**"
+      - "tests/**"
+      - "playwright.config.ts"
+      - "package.json"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: kadu_test
+          POSTGRES_USER: kadu
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kadu -d kadu_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://kadu:ci-only-password@localhost:5432/kadu_test?schema=public
+      APP_ORIGIN: https://test.example
+      COOKIE_SECURE: "false"
+      SESSION_TTL_HOURS: "1"
+      OWNER_SETUP_TOKEN: ci-owner-setup-token-long
+      MCP_API_TOKEN: ci-mcp-test-token
+      PORT: "3088"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build frontend
+        run: npm run build
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run browser tests
+        run: npm run test:e2e
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm install --no-audit --no-fund
+      - name: Generate Prisma Client
+        working-directory: backend
+        run: npx prisma generate
+      - name: Apply migrations to isolated CI database
+        working-directory: backend
+        run: npx prisma migrate deploy
+      - name: Build backend
+        working-directory: backend
+        run: npm run build
+      - name: Run backend integration tests
+        working-directory: backend
+        run: npm run test:integration
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7

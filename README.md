@@ -90,6 +90,12 @@ Foi analisado o perfil [felipeAguiarCode](https://github.com/felipeAguiarCode?ta
 - Prompt Vault: não priorizar; README no estado analisado é apenas boilerplate Lovable.
 Relatório: [docs/github-project-review.md](docs/github-project-review.md).
 
+## Central de Fontes
+
+A primeira interface da Central de Fontes apresenta a entrada manual, importação futura CSV/JSON, APIs oficiais pendentes e automação de navegador bloqueada por padrão. Nesta fase, a tela é somente frontend: não há importação, OAuth ou crawler ativo.
+
+Especificação UX: [docs/central-de-fontes-ux.md](docs/central-de-fontes-ux.md).
+
 ## Marketplaces
 
 - Workana e 99Freelas: captura manual/importação até haver método oficial autorizado.
@@ -97,6 +103,19 @@ Relatório: [docs/github-project-review.md](docs/github-project-review.md).
 - Fiverr: solicitar acesso à API; usar OAuth 2.0 com PKCE e escopos aprovados.
 
 Nenhuma senha de marketplace deve ser armazenada. Envio automático de propostas e mensagens permanece desativado.
+
+## Roadmap e backlog
+
+- [Backlog Playwright e ingestão de oportunidades](docs/playwright-and-opportunity-ingestion-backlog.md)
+- [Central de Fontes — UX](docs/central-de-fontes-ux.md)
+- [Formato de importação CSV/JSON](docs/opportunity-import-format.md)
+- [Execução Playwright E2E](docs/playwright-e2e.md)
+
+## Importação de oportunidades
+
+A Central de Fontes aceita CSV e JSON pelo navegador. O backend cria uma prévia, valida campos, detecta duplicidades e exige confirmação antes de persistir as oportunidades. Limites: 1,5 MB e 500 registros por arquivo; prévias expiram em 24 horas.
+
+Formato, cabeçalhos reconhecidos e exemplos: [docs/opportunity-import-format.md](docs/opportunity-import-format.md).
 
 ## Desenvolvimento local
 

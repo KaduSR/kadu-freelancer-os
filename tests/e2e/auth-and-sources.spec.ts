@@ -1,0 +1,141 @@
+import { expect, test } from "@playwright/test";
+
+const jsonResponse = (body: unknown, status = 200) => ({
+  status,
+  contentType: "application/json",
+  body: JSON.stringify(body),
+});
+
+async function mockSetupStatus(page: import("@playwright/test").Page, setupRequired = false) {
+  await page.route("**/api/auth/setup-status", route =>
+    route.fulfill(jsonResponse({ setupRequired })),
+  );
+}
+
+async function mockWorkspace(page: import("@playwright/test").Page) {
+  await page.route("**/api/auth/me", route =>
+    route.fulfill(jsonResponse({ user: { email: "kadu@example.test" } })),
+  );
+  await page.route("**/api/opportunities", route =>
+    route.fulfill(jsonResponse([])),
+  );
+  await page.route("**/api/dashboard", route =>
+    route.fulfill(jsonResponse({
+      activeOpportunities: 0, proposals: 0, won: 0, unreadNotifications: 0,
+    })),
+  );
+}
+
+async function enterWorkspace(page: import("@playwright/test").Page) {
+  await mockSetupStatus(page);
+  await page.route("**/api/auth/login", route =>
+    route.fulfill(jsonResponse({ ok: true })),
+  );
+  await mockWorkspace(page);
+  await page.goto("/login");
+  await page.getByLabel("E-mail").fill("kadu@example.test");
+  await page.getByLabel("Senha", { exact: true }).fill("senha-de-teste-segura");
+  await page.getByRole("button", { name: /Entrar no Workspace/ }).click();
+  await expect(page.getByRole("heading", { name: "Seu próximo projeto começa aqui." })).toBeVisible();
+}
+
+test.describe("Autenticação", () => {
+  test("exibe o formulário de login", async ({ page }) => {
+    await mockSetupStatus(page);
+    await page.goto("/login");
+    await expect(page.getByRole("heading", { name: "Bem-vindo de volta." })).toBeVisible();
+    await expect(page.getByLabel("E-mail")).toBeVisible();
+    await expect(page.getByLabel("Senha", { exact: true })).toBeVisible();
+  });
+
+  test("mantém o usuário no login quando as credenciais são recusadas", async ({ page }) => {
+    await mockSetupStatus(page);
+    await page.route("**/api/auth/login", route =>
+      route.fulfill(jsonResponse({ error: "Credenciais inválidas." }, 401)),
+    );
+    await page.goto("/login");
+    await page.getByLabel("E-mail").fill("kadu@example.test");
+    await page.getByLabel("Senha", { exact: true }).fill("senha-invalida");
+    await page.getByRole("button", { name: /Entrar no Workspace/ }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("status")).toContainText("Credenciais inválidas.");
+  });
+
+  test("redireciona para o Workspace após login aprovado", async ({ page }) => {
+    await enterWorkspace(page);
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test("redireciona sessões não autenticadas para login", async ({ page }) => {
+    await mockSetupStatus(page);
+    await page.route("**/api/auth/me", route =>
+      route.fulfill(jsonResponse({ error: "Não autenticado." }, 401)),
+    );
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test("exibe o formulário de provisionamento quando setup está pendente", async ({ page }) => {
+    await mockSetupStatus(page, true);
+    await page.goto("/setup");
+    await expect(page.getByRole("heading", { name: "Criar conta proprietária." })).toBeVisible();
+    await expect(page.getByLabel("Código inicial de configuração")).toBeVisible();
+  });
+});
+
+test.describe("Central de Fontes", () => {
+  test("exibe fontes, estados e filtros", async ({ page }) => {
+    await enterWorkspace(page);
+    await page.getByRole("button", { name: "Central de Fontes" }).click();
+    await expect(page.getByTestId("source-center")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Fontes cadastradas" })).toBeVisible();
+    await page.getByRole("button", { name: "APIs oficiais" }).click();
+    await expect(page.getByRole("heading", { name: "Upwork API" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Fiverr API" })).toBeVisible();
+  });
+});
+
+test.describe("Importação CSV/JSON", () => {
+  test("gera prévia e confirma somente os registros válidos", async ({ page }) => {
+    await enterWorkspace(page);
+    await page.route("**/api/imports", route =>
+      route.fulfill(jsonResponse([])),
+    );
+    await page.route("**/api/imports/preview", async route => {
+      const body = route.request().postDataJSON();
+      expect(body.fileName).toBe("oportunidades.csv");
+      expect(body.defaultPlatform).toBe("Workana");
+      await route.fulfill(jsonResponse({
+        id: "batch-test-1",
+        fileName: "oportunidades.csv",
+        status: "PREVIEW",
+        totalRows: 2,
+        validRows: 1,
+        invalidRows: 0,
+        duplicateRows: 1,
+        preview: [
+          { rowNumber: 2, state: "READY", data: { title: "Integração Node.js", platform: "Workana", company: "Cliente A", budget: "R$ 2.000" } },
+          { rowNumber: 3, state: "DUPLICATE", data: { title: "Integração Node.js", platform: "Workana", company: "Cliente A", budget: "R$ 2.000" }, reason: "Já existe no Workspace." }
+        ]
+      }));
+    });
+    await page.route("**/api/imports/batch-test-1/commit", route =>
+      route.fulfill(jsonResponse({ status: "COMMITTED", importedRows: 1, duplicateRows: 1, invalidRows: 0 })),
+    );
+
+    await page.getByRole("button", { name: "Central de Fontes" }).click();
+    await page.getByLabel("Arquivo CSV ou JSON").setInputFiles({
+      name: "oportunidades.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("title,company,budget\nIntegração Node.js,Cliente A,R$ 2.000\n")
+    });
+    await page.getByRole("button", { name: /Gerar prévia/ }).click();
+
+    await expect(page.getByTestId("import-preview")).toBeVisible();
+    await expect(page.getByText("1", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Já existe no Workspace.")).toBeVisible();
+
+    await page.getByRole("button", { name: /Confirmar importação/ }).click();
+    await expect(page.getByRole("status")).toContainText("1 oportunidades importadas");
+  });
+});
