@@ -148,6 +148,36 @@ function normalizeImportRow(row: Record<string, unknown>, defaultPlatform: strin
     dedupeKey: makeDedupeKey(platform, title, company, url) } };
 }
 
+
+type MatchSkill = { name: string; weight: number; aliases: string[] };
+const OWNER_MATCH_SKILLS: MatchSkill[] = [
+  { name: "Node.js", weight: 1.25, aliases: ["node.js", "nodejs"] },
+  { name: "TypeScript", weight: 1.2, aliases: ["typescript"] },
+  { name: "React", weight: 1.1, aliases: ["react"] },
+  { name: "PostgreSQL", weight: 1.1, aliases: ["postgresql", "postgres"] },
+  { name: "REST APIs", weight: 1.15, aliases: ["rest api", "rest apis", "api rest"] },
+  { name: "Gemini / LLM", weight: 1.0, aliases: ["gemini", "llm", "large language model"] },
+];
+function normalizeSkillText(value: string): string {
+  return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+function calculateOpportunityMatch(opportunity: {
+  title: string; description: string | null; skills: string[];
+}): { fit: number; matchedSkills: string[]; missingSkills: string[]; algorithmVersion: string } {
+  const corpus = normalizeSkillText([opportunity.title, opportunity.description || "", ...opportunity.skills].join(" "));
+  const matchedSkills = OWNER_MATCH_SKILLS.filter(skill =>
+    skill.aliases.some(alias => (" " + corpus + " ").includes(" " + normalizeSkillText(alias) + " "))
+  );
+  const matchedWeight = matchedSkills.reduce((sum, skill) => sum + skill.weight, 0);
+  const totalWeight = OWNER_MATCH_SKILLS.reduce((sum, skill) => sum + skill.weight, 0);
+  return {
+    fit: Math.round((matchedWeight / totalWeight) * 100),
+    matchedSkills: matchedSkills.map(skill => skill.name),
+    missingSkills: OWNER_MATCH_SKILLS.filter(skill => !matchedSkills.includes(skill)).map(skill => skill.name),
+    algorithmVersion: "profile-match-v1"
+  };
+}
+
 function safeEqual(a: string | undefined, b: string | undefined): boolean {
   if (!a || !b) return false;
   const left = Buffer.from(a);
@@ -433,6 +463,33 @@ app.post("/api/opportunities", async (req, res, next) => {
   }
 });
 
+
+app.post("/api/opportunities/:id/analyze", async (req, res, next) => {
+  try {
+    const opportunity = await prisma.opportunity.findUnique({ where: { id: req.params.id } });
+    if (!opportunity) { res.status(404).json({ error: "Oportunidade não encontrada." }); return; }
+    const analysis = calculateOpportunityMatch(opportunity);
+    const updated = await prisma.$transaction(async tx => {
+      const row = await tx.opportunity.update({
+        where: { id: opportunity.id }, data: { fit: analysis.fit }
+      });
+      await tx.agentEvent.create({
+        data: {
+          source: "match-engine",
+          event: "opportunity.scored",
+          payload: {
+            opportunityId: opportunity.id, fit: analysis.fit,
+            matchedSkills: analysis.matchedSkills, missingSkills: analysis.missingSkills,
+            algorithmVersion: analysis.algorithmVersion
+          }
+        }
+      });
+      return row;
+    });
+    res.json({ opportunity: updated, ...analysis });
+  } catch (error) { next(error); }
+});
+
 app.patch("/api/opportunities/:id", async (req, res, next) => {
   try {
     const allowedStatuses = ["Nova", "Em análise", "Proposta enviada", "Negociação", "Ganho", "Perdido"];
@@ -653,6 +710,30 @@ function createMcpServer(): McpServer {
   }, async ({ id }) => {
     const row = await prisma.opportunity.findUnique({ where: { id } });
     return { content: [{ type: "text", text: row ? JSON.stringify(row) : "Opportunity not found." }] };
+  });
+
+  server.registerTool("analyze_opportunity_fit", {
+    description: "Calculate and persist the deterministic skill-match score for an opportunity. This does not contact external platforms.",
+    inputSchema: { id: z.string().min(1) }
+  }, async ({ id }) => {
+    const opportunity = await prisma.opportunity.findUnique({ where: { id } });
+    if (!opportunity) return { content: [{ type: "text", text: "Opportunity not found." }] };
+    const analysis = calculateOpportunityMatch(opportunity);
+    const updated = await prisma.$transaction(async tx => {
+      const row = await tx.opportunity.update({ where: { id }, data: { fit: analysis.fit } });
+      await tx.agentEvent.create({
+        data: {
+          source: "match-engine", event: "opportunity.scored",
+          payload: { opportunityId: id, fit: analysis.fit, matchedSkills: analysis.matchedSkills,
+            missingSkills: analysis.missingSkills, algorithmVersion: analysis.algorithmVersion }
+        }
+      });
+      return row;
+    });
+    return { content: [{ type: "text", text: JSON.stringify({
+      id: updated.id, fit: analysis.fit, matchedSkills: analysis.matchedSkills,
+      missingSkills: analysis.missingSkills, algorithmVersion: analysis.algorithmVersion
+    }) }] };
   });
 
   server.registerTool("create_proposal_draft", {
