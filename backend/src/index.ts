@@ -1,4 +1,3 @@
-import "reflect-metadata";
 import express, { NextFunction, Request, Response } from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
