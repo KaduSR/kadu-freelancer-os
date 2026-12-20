@@ -18,7 +18,7 @@ services:
       start_period: 20s
 
   app:
-    image: ghcr.io/kadusr/kadu-freelancer-os:frontend-b5900154f759a895b533b3d42dce262233e3a4d1
+    image: ghcr.io/kadusr/kadu-freelancer-os:frontend-08909b30327492328e60958b618008d4cf0b44ae
     pull_policy: always
     restart: unless-stopped
     depends_on:
