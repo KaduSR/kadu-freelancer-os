@@ -36,6 +36,10 @@ O gateway inicia sob supervisão. A autenticação do provedor de IA e a conexã
 - Ferramentas Hermes: leitura de oportunidades, criação de rascunhos, atualização de pipeline e notificação interna.
 - O Hermes não pode enviar propostas nem mensagens em marketplaces.
 
+## Implantação e ativação na Hostinger
+
+O Compose full-stack foi preparado e a imagem versionada foi publicada. O container de produção ainda precisa ser atualizado no Docker Manager, com os três segredos configurados. Procedimento completo: [docs/deploy-hostinger.md](docs/deploy-hostinger.md).
+
 ## Primeiro deploy full-stack
 
 No projeto `kadu-freelancer-os` do Docker Manager da Hostinger, adicionar estas variáveis antes de aplicar `deploy/docker-compose.yml`:
