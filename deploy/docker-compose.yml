@@ -1,0 +1,18 @@
+# Deploy only after inspecting the existing Traefik network and certificate resolver.
+services:
+  freelancer-web:
+    image: ghcr.io/kadusr/kadu-freelancer-os:frontend-latest
+    restart: unless-stopped
+    networks: [traefik]
+    labels:
+      - "traefik.enable=true"
+      - 'traefik.http.routers.kadu-freelancer.rule=Host("freelancer.kadudev.com")'
+      - "traefik.http.routers.kadu-freelancer.entrypoints=websecure"
+      - "traefik.http.routers.kadu-freelancer.tls=true"
+      - "traefik.http.routers.kadu-freelancer.tls.certresolver=REPLACE_WITH_EXISTING_RESOLVER"
+      - "traefik.http.services.kadu-freelancer.loadbalancer.server.port=80"
+      - "traefik.docker.network=REPLACE_WITH_EXISTING_NETWORK"
+networks:
+  traefik:
+    external: true
+    name: REPLACE_WITH_EXISTING_NETWORK
