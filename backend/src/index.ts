@@ -6,6 +6,7 @@ import argon2 from "argon2";
 import { PrismaClient, Prisma } from "@prisma/client";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod/v4";
@@ -16,7 +17,8 @@ const PORT = Number(process.env.PORT || 3000);
 const COOKIE_NAME = "__Host-kadu_session";
 const APP_ORIGIN = process.env.APP_ORIGIN || "https://freelancer.kadudev.com";
 const SESSION_TTL_HOURS = Math.min(Math.max(Number(process.env.SESSION_TTL_HOURS || 168), 1), 720);
-const PUBLIC_DIR = path.resolve(__dirname, "../public");
+const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.resolve(CURRENT_DIR, "../public");
 
 type UserSafe = { id: string; email: string };
 type AuthRequest = Request & { user?: UserSafe; sessionHash?: string };
