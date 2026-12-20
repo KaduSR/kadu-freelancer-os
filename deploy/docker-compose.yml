@@ -1,18 +1,8 @@
 services:
   freelancer-web:
-    image: node:22-alpine
+    image: ghcr.io/kadusr/kadu-freelancer-os:frontend-437adfda1f9c4c6ea2f79ee0660a2154b589212a
+    pull_policy: always
     restart: unless-stopped
-    working_dir: /app
-    command:
-      - sh
-      - -c
-      - >-
-        apk add --no-cache git &&
-        rm -rf /app/* /app/.[!.]* /app/..?* &&
-        git clone --depth 1 --branch main https://github.com/KaduSR/kadu-freelancer-os.git /app &&
-        npm install --no-audit --no-fund &&
-        npm run build &&
-        npx --yes serve -s dist -l 4173
     networks:
       - traefik-proxy
     labels:
@@ -21,7 +11,7 @@ services:
       - "traefik.http.routers.kadu-freelancer.entrypoints=websecure"
       - "traefik.http.routers.kadu-freelancer.tls=true"
       - "traefik.http.routers.kadu-freelancer.tls.certresolver=letsencrypt"
-      - "traefik.http.services.kadu-freelancer.loadbalancer.server.port=4173"
+      - "traefik.http.services.kadu-freelancer.loadbalancer.server.port=80"
       - "traefik.docker.network=traefik-proxy"
 networks:
   traefik-proxy:
