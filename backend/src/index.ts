@@ -115,7 +115,13 @@ function makeDedupeKey(platform: string, title: string, company: string, url: st
         for (const key of [...parsed.searchParams.keys()]) {
           if (/^(utm_|gclid$|fbclid$|ref$)/i.test(key)) parsed.searchParams.delete(key);
         }
-        return sha256(platform.toLowerCase() + "|" + parsed.toString().toLowerCase());
+        const sortedParams = [...parsed.searchParams.entries()].sort(([keyA, valueA], [keyB, valueB]) =>
+          keyA.localeCompare(keyB) || valueA.localeCompare(valueB)
+        );
+        parsed.search = "";
+        for (const [key, value] of sortedParams) parsed.searchParams.append(key, value);
+        // URL normalizes scheme/host while preserving case-sensitive path segments.
+        return sha256(platform.toLowerCase() + "|" + parsed.toString());
       }
     } catch {
       // Legacy records may contain malformed URLs; fall back to stable text fields.
@@ -440,10 +446,12 @@ app.post("/api/opportunities", async (req, res, next) => {
         return;
       }
     }
+    const dedupeKey = makeDedupeKey(platform, title, company, url);
     const duplicate = await prisma.opportunity.findFirst({
       where: {
         platform,
         OR: [
+          { dedupeKey },
           ...(url ? [{ url }] : []),
           { title: { equals: title, mode: "insensitive" }, company: { equals: company, mode: "insensitive" } }
         ]
@@ -457,7 +465,7 @@ app.post("/api/opportunities", async (req, res, next) => {
     const row = await prisma.opportunity.create({
       data: {
         title, platform, company, budget, url,
-        dedupeKey: makeDedupeKey(platform, title, company, url),
+        dedupeKey,
         description: req.body?.description ? String(req.body.description).slice(0, 10000) : null,
         skills: Array.isArray(req.body?.skills) ? req.body.skills.map((x: unknown) => String(x).slice(0, 40)).slice(0, 20) : [],
         status: "Nova", posted: "agora", level: "A avaliar"
@@ -465,6 +473,10 @@ app.post("/api/opportunities", async (req, res, next) => {
     });
     res.status(201).json(row);
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      res.status(409).json({ error: "Esta oportunidade já está cadastrada." });
+      return;
+    }
     next(error);
   }
 });
