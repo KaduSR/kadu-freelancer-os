@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { test } from "node:test";
+
+const baseUrl = `http://127.0.0.1:${process.env.PORT || "3088"}`;
+const setupToken = process.env.OWNER_SETUP_TOKEN || "ci-owner-setup-token-long";
+let server;
+let cookie = "";
+
+async function waitForServer() {
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    if (server?.exitCode !== null && server?.exitCode !== undefined) {
+      throw new Error("API process exited before becoming healthy.");
+    }
+    try {
+      const response = await fetch(baseUrl + "/healthz");
+      if (response.ok) return;
+    } catch {}
+    await delay(250);
+  }
+  throw new Error("API did not become healthy in 20 seconds.");
+}
+
+test("CSV import preview, deduplication and commit are persistent and idempotent", { timeout: 90_000 }, async () => {
+  server = spawn(process.execPath, ["dist/index.js"], {
+    cwd: process.cwd(),
+    env: { ...process.env },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let logs = "";
+  server.stdout.setEncoding("utf8").on("data", chunk => { logs += chunk; });
+  server.stderr.setEncoding("utf8").on("data", chunk => { logs += chunk; });
+
+  try {
+    await waitForServer();
+    const setup = await fetch(baseUrl + "/api/auth/setup", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: process.env.APP_ORIGIN || "https://test.example",
+        "x-setup-token": setupToken,
+      },
+      body: JSON.stringify({ email: "ci-owner@example.test", password: "ci-password-strong-12345" }),
+    });
+    assert.equal(setup.status, 201, await setup.text());
+    const setCookie = setup.headers.get("set-cookie");
+    assert.ok(setCookie, "setup must return a session cookie");
+    cookie = setCookie.split(";")[0];
+
+    const csv = [
+      "title,company,budget,url,skills",
+      'Integração Node.js,Cliente A,"R$ 2.000",https://example.test/job,Node.js;REST',
+      'Integração Node.js,Cliente A,"R$ 2.000",https://example.test/job?utm_source=ci,Node.js;REST',
+      ',Cliente B,"R$ 500",https://example.test/invalid,React',
+    ].join("\n");
+
+    const previewResponse = await fetch(baseUrl + "/api/imports/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: JSON.stringify({ fileName: "opportunities.csv", content: csv, defaultPlatform: "Workana" }),
+    });
+    assert.equal(previewResponse.status, 201, await previewResponse.text());
+    const preview = await previewResponse.json();
+    assert.equal(preview.totalRows, 3);
+    assert.equal(preview.validRows, 1);
+    assert.equal(preview.duplicateRows, 1);
+    assert.equal(preview.invalidRows, 1);
+
+    const commitResponse = await fetch(baseUrl + "/api/imports/" + preview.id + "/commit", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: "{}",
+    });
+    assert.equal(commitResponse.status, 200, await commitResponse.text());
+    const committed = await commitResponse.json();
+    assert.equal(committed.importedRows, 1);
+    assert.equal(committed.duplicateRows, 1);
+    assert.equal(committed.invalidRows, 1);
+    assert.equal(committed.alreadyCommitted, false);
+
+    const secondCommit = await fetch(baseUrl + "/api/imports/" + preview.id + "/commit", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: "{}",
+    });
+    assert.equal(secondCommit.status, 200);
+    const repeated = await secondCommit.json();
+    assert.equal(repeated.alreadyCommitted, true);
+    assert.equal(repeated.importedRows, 1);
+
+    const opportunitiesResponse = await fetch(baseUrl + "/api/opportunities", { headers: { cookie } });
+    assert.equal(opportunitiesResponse.status, 200);
+    const opportunities = await opportunitiesResponse.json();
+    assert.equal(opportunities.length, 1);
+    assert.equal(opportunities[0].title, "Integração Node.js");
+
+    const historyResponse = await fetch(baseUrl + "/api/imports", { headers: { cookie } });
+    assert.equal(historyResponse.status, 200);
+    const history = await historyResponse.json();
+    assert.equal(history[0].status, "COMMITTED");
+    assert.equal(history[0].importedRows, 1);
+  } catch (error) {
+    throw new Error((error instanceof Error ? error.message : String(error)) + "\nAPI logs:\n" + logs);
+  } finally {
+    if (server && server.exitCode === null) {
+      server.kill("SIGTERM");
+      await Promise.race([
+        new Promise(resolve => server.once("exit", resolve)),
+        delay(5000),
+      ]);
+      if (server.exitCode === null) server.kill("SIGKILL");
+    }
+  }
+});
