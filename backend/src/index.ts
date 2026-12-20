@@ -878,7 +878,7 @@ function createMcpServer(): McpServer {
   });
 
   server.registerTool("create_proposal_draft", {
-    description: "Create a proposal draft for owner review. This tool never sends a proposal to a marketplace.",
+    description: "Create a tailored proposal draft for owner review using only verified freelancer-profile facts and the linked opportunity context. Never invent experience, certifications, portfolio items, budget or delivery dates. This tool never approves or sends a proposal to a marketplace.",
     inputSchema: {
       title: z.string().min(1).max(240),
       platform: z.enum(["Workana", "99Freelas", "Upwork", "Fiverr"]),
