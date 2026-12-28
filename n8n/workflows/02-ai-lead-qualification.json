@@ -36,7 +36,8 @@
     },
     {
       "parameters": {
-        "jsCode": "const rows = Array.isArray($json) ? $json : ($json.data || $json.items || []);\\nreturn rows.map(row => ({ json: row }));"
+        "jsCode": "const items = $input.all();\nconst rows = items.length === 1 && Array.isArray(items[0].json)\n  ? items[0].json\n  : items.map(item => item.json);\nreturn rows.map(row => ({ json: row }));",
+        "mode": "runOnceForAllItems"
       },
       "id": "d7cfe3c9-9ef2-4d23-8a5f-000000000003",
       "name": "Separar leads",
