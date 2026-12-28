@@ -271,7 +271,7 @@ async function saveProspect(input: unknown) {
     const existing = await tx.prospect.findUnique({ where: { dedupeKey: data.dedupeKey }, include: { company: true, contact: true } });
     if (existing) return { duplicate: true, prospect: existing };
 
-    const companyDedupeKey = sha256((data.domain ? "domain|" + data.domain : "company|" + data.dedupeKey).toLowerCase());
+    const companyDedupeKey = sha256((data.domain ? "domain|" + data.domain : "company|" + data.country + "|" + (data.city || "") + "|" + normalizeImportKey(data.companyName)).toLowerCase());
     const company = await tx.company.upsert({
       where: { dedupeKey: companyDedupeKey },
       create: { name: data.companyName, website: data.website, domain: data.domain, country: data.country, city: data.city, segment: data.segment, source: data.source, dedupeKey: companyDedupeKey },
