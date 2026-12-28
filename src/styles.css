@@ -114,6 +114,7 @@
 .source-card h3{margin:5px 0 6px;color:#e9e3d7;font:600 19px/1.15 var(--head)}
 .source-summary{min-height:31px;margin:0;color:#9b968a;font-size:10px;line-height:1.6}
 .source-detail{margin-top:12px;padding:11px 12px;border:1px solid rgba(193,176,135,.14);border-radius:6px;background:#191916;color:#b4ad9e;font-size:9px;line-height:1.65}
+.source-card-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .source-card-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:14px}
 .source-detail-trigger{display:inline-flex;align-items:center;gap:5px;padding:0;border:0;background:none;color:#d8b76b;font-size:9px}
 .source-id{color:#666259;font:8px var(--mono);letter-spacing:.08em}
