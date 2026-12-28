@@ -91,7 +91,8 @@
     },
     {
       "parameters": {
-        "jsCode": "const cfg = $('Parâmetros da busca').first().json;\nconst places = $json.places || [];\nreturn places.map(place => {\n  const website = place.websiteUri || '';\n  let domain = '';\n  try { domain = website ? new URL(website).hostname.replace(/^www\\\\./, '') : ''; } catch {}\n  return { json: {\n    companyName: place.displayName?.text || 'Empresa sem nome',\n    website,\n    domain,\n    contactPhone: place.nationalPhoneNumber || '',\n    city: cfg.city,\n    country: cfg.country,\n    segment: cfg.segment,\n    source: 'GOOGLE_PLACES',\n    sourceExternalId: place.id || '',\n    score: 0,\n    temperature: 'COLD',\n    rawData: place\n  }};\n});"
+        "jsCode": "const cfg = $('Parâmetros da busca').first().json;\nconst response = $input.first()?.json || {};\nconst places = Array.isArray(response.places) ? response.places : [];\nreturn places.map(place => {\n  const website = place.websiteUri || '';\n  let domain = '';\n  try { domain = website ? new URL(website).hostname.replace(/^www\\\\./, '') : ''; } catch {}\n  return { json: {\n    companyName: place.displayName?.text || 'Empresa sem nome',\n    website,\n    domain,\n    contactPhone: place.nationalPhoneNumber || '',\n    city: cfg.city,\n    country: cfg.country,\n    segment: cfg.segment,\n    source: 'GOOGLE_PLACES',\n    sourceExternalId: place.id || '',\n    score: 0,\n    temperature: 'COLD',\n    rawData: place\n  }};\n});",
+        "mode": "runOnceForAllItems"
       },
       "id": "c0f3f95d-8ab7-4e3b-9d1d-000000000004",
       "name": "Normalizar empresas",
