@@ -234,3 +234,22 @@
 .prospect-footnote svg{flex:0 0 auto;color:#d0b16a}
 @media(max-width:950px){.prospect-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.prospect-form,.prospect-list-panel{padding:13px}.prospect-form-grid{grid-template-columns:1fr}.prospect-form-grid .wide{grid-column:auto}.prospect-toolbar{grid-template-columns:1fr}.prospect-toolbar select{width:100%}.prospect-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Kadu Dev Gold Standard brand assets */
+.kadu-brand-symbol{display:block;width:38px;height:44px;flex:0 0 auto;object-fit:contain;object-position:center;filter:drop-shadow(0 2px 8px rgba(215,168,60,.12))}
+.kadu-brand-copy{display:grid;gap:3px;min-width:0}
+.kadu-brand-name{display:flex;align-items:center;gap:7px;min-height:25px}
+.kadu-brand-wordmark{display:block;width:116px;height:30px;max-width:100%;object-fit:contain;object-position:left center}
+.kadu-brand-product{flex:0 0 auto;margin-bottom:1px;color:var(--gold);font:700 9px var(--mono);letter-spacing:.12em}
+.kadu-brand-description{display:block;color:#8b8679;font:8px var(--mono);letter-spacing:.14em;white-space:nowrap}
+.brand .kadu-brand-symbol{width:33px;height:39px}
+.brand .kadu-brand-wordmark{width:99px;height:26px}
+.brand .kadu-brand-name{min-height:22px;gap:6px}
+.brand .kadu-brand-product{font-size:8px}
+.brand .kadu-brand-description{font-size:7px;letter-spacing:.11em}
+.workspace-glyph img{display:block;width:18px;height:21px;object-fit:contain}
+.login-brand .kadu-brand-symbol,.login-mobile-brand .kadu-brand-symbol{width:42px;height:48px}
+.login-brand .kadu-brand-wordmark,.login-mobile-brand .kadu-brand-wordmark{width:130px;height:34px}
+.login-brand .kadu-brand-name,.login-mobile-brand .kadu-brand-name{min-height:28px;gap:8px}
+.login-brand .kadu-brand-product,.login-mobile-brand .kadu-brand-product{font-size:9px}
+.login-brand .kadu-brand-description,.login-mobile-brand .kadu-brand-description{font-size:8px;letter-spacing:.15em}
