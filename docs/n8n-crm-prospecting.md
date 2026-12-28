@@ -54,3 +54,14 @@ Não usar senhas de marketplace, cookies de sessão, scraping de páginas autent
 2. Usar SearXNG para pesquisa contextual sobre a empresa e seu site, com fontes e links registrados.
 3. Criar OAuth no CRM para Upwork/Fiverr somente depois de obter client ID, client secret e aprovação do provedor.
 4. Criar página de conexões com estados reais, último teste, escopos concedidos e ação de desconectar.
+
+## Acesso às contas externas
+
+A Central de Fontes inclui atalhos que abrem a tela de login oficial em uma nova aba:
+
+- Workana: https://www.workana.com/pt/login
+- 99Freelas: https://www.99freelas.com.br/login
+- Upwork: https://www.upwork.com/ab/account-security/login
+- Fiverr: https://www.fiverr.com/login
+
+Esses atalhos apenas abrem os provedores. Não armazenam senha, não transferem sessão para o CRM e não indicam que a API esteja conectada. A conexão OAuth será exibida como ativa somente depois da aprovação do aplicativo, consentimento do usuário e validação do token no backend.
