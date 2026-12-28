@@ -197,6 +197,123 @@ function safeEqual(a: string | undefined, b: string | undefined): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+
+type ProspectInput = {
+  companyName: string; website?: string; domain?: string; country?: string; city?: string;
+  segment?: string; contactName?: string; contactEmail?: string; contactPhone?: string;
+  source?: string; sourceExternalId?: string; recommendedService?: string; problemDetected?: string;
+  qualificationReason?: string; score?: number; temperature?: string; status?: string; rawData?: unknown;
+};
+const PROSPECT_SOURCES = ["MANUAL", "GOOGLE_PLACES", "APIFY", "REFERRAL", "WEBSITE", "OTHER"] as const;
+const PROSPECT_STATUSES = ["NEW", "QUALIFIED", "CONTACTED", "REPLIED", "MEETING", "CONVERTED", "LOST", "DO_NOT_CONTACT"] as const;
+const PROSPECT_TEMPERATURES = ["COLD", "WARM", "HOT"] as const;
+
+function cleanText(value: unknown, max: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim().slice(0, max);
+  return normalized || undefined;
+}
+function normalizeWebsite(value: unknown): { website?: string; domain?: string } {
+  if (typeof value !== "string" || !value.trim()) return {};
+  try {
+    const parsed = new URL(value.trim());
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return {};
+    parsed.hash = "";
+    return { website: parsed.toString().slice(0, 2048), domain: parsed.hostname.toLowerCase().replace(/^www\./, "").slice(0, 255) };
+  } catch { return {}; }
+}
+type NormalizedProspectInput = {
+  companyName: string; website?: string; domain?: string; country: string; city?: string; segment?: string;
+  contactName?: string; contactEmail?: string; contactPhone?: string;
+  source: typeof PROSPECT_SOURCES[number]; sourceExternalId?: string;
+  recommendedService?: string; problemDetected?: string; qualificationReason?: string;
+  score: number; status: typeof PROSPECT_STATUSES[number];
+  temperature: typeof PROSPECT_TEMPERATURES[number]; dedupeKey: string; rawData?: unknown;
+};
+function normalizeProspectInput(input: unknown): { data?: NormalizedProspectInput; error?: string } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { error: "Envie um objeto de lead válido." };
+  const raw = input as Record<string, unknown>;
+  const companyName = cleanText(raw.companyName ?? raw.name ?? raw.businessName, 200);
+  if (!companyName) return { error: "Nome da empresa é obrigatório." };
+  const website = normalizeWebsite(raw.website ?? raw.websiteUri);
+  const suppliedDomain = cleanText(raw.domain, 255)?.toLowerCase().replace(/^www\./, "");
+  const domain = website.domain || suppliedDomain;
+  const countryValue = cleanText(raw.country, 2)?.toUpperCase();
+  const country = countryValue && /^[A-Z]{2}$/.test(countryValue) ? countryValue : "BR";
+  const city = cleanText(raw.city, 120);
+  const segment = cleanText(raw.segment, 100);
+  const contactName = cleanText(raw.contactName ?? raw.contact_name, 160);
+  const emailRaw = cleanText(raw.contactEmail ?? raw.email, 255)?.toLowerCase();
+  const contactEmail = emailRaw && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) ? emailRaw : undefined;
+  const contactPhone = cleanText(raw.contactPhone ?? raw.phone, 40);
+  const sourceRaw = cleanText(raw.source, 40)?.toUpperCase() || "MANUAL";
+  const source = (PROSPECT_SOURCES as readonly string[]).includes(sourceRaw) ? sourceRaw as typeof PROSPECT_SOURCES[number] : "OTHER";
+  const sourceExternalId = cleanText(raw.sourceExternalId ?? raw.source_external_id, 200);
+  const statusRaw = cleanText(raw.status, 40)?.toUpperCase() || "NEW";
+  const status = (PROSPECT_STATUSES as readonly string[]).includes(statusRaw) ? statusRaw as typeof PROSPECT_STATUSES[number] : "NEW";
+  const temperatureRaw = cleanText(raw.temperature, 20)?.toUpperCase() || "COLD";
+  const temperature = (PROSPECT_TEMPERATURES as readonly string[]).includes(temperatureRaw) ? temperatureRaw as typeof PROSPECT_TEMPERATURES[number] : "COLD";
+  const scoreRaw = Number(raw.score ?? 0);
+  const score = Number.isFinite(scoreRaw) ? Math.max(0, Math.min(100, Math.round(scoreRaw))) : 0;
+  const recommendedService = cleanText(raw.recommendedService ?? raw.proposedSolution, 500);
+  const problemDetected = cleanText(raw.problemDetected, 1200);
+  const qualificationReason = cleanText(raw.qualificationReason, 1200);
+  const dedupeBasis = domain ? "domain|" + domain
+    : sourceExternalId ? source + "|external|" + sourceExternalId
+    : [country, city || "", segment || "", normalizeImportKey(companyName)].join("|");
+  const dedupeKey = sha256(dedupeBasis.toLowerCase());
+  let rawData: unknown;
+  if (raw.rawData && typeof raw.rawData === "object" && !Array.isArray(raw.rawData)) {
+    try {
+      const serialized = JSON.stringify(raw.rawData);
+      rawData = serialized && serialized.length <= 20000 ? JSON.parse(serialized) : undefined;
+    } catch { rawData = undefined; }
+  }
+  return { data: { companyName, website: website.website, domain, country, city, segment, contactName, contactEmail, contactPhone, source, sourceExternalId, recommendedService, problemDetected, qualificationReason, score, status, temperature, dedupeKey, rawData } };
+}
+async function saveProspect(input: unknown) {
+  const normalized = normalizeProspectInput(input);
+  if (!normalized.data) throw new Error(normalized.error || "Dados do lead inválidos.");
+  const data = normalized.data;
+  return prisma.$transaction(async tx => {
+    const existing = await tx.prospect.findUnique({ where: { dedupeKey: data.dedupeKey }, include: { company: true, contact: true } });
+    if (existing) return { duplicate: true, prospect: existing };
+
+    const companyDedupeKey = sha256((data.domain ? "domain|" + data.domain : "company|" + data.country + "|" + (data.city || "") + "|" + normalizeImportKey(data.companyName)).toLowerCase());
+    const company = await tx.company.upsert({
+      where: { dedupeKey: companyDedupeKey },
+      create: { name: data.companyName, website: data.website, domain: data.domain, country: data.country, city: data.city, segment: data.segment, source: data.source, dedupeKey: companyDedupeKey },
+      update: { name: data.companyName, ...(data.website ? { website: data.website } : {}), ...(data.domain ? { domain: data.domain } : {}), ...(data.country ? { country: data.country } : {}), ...(data.city ? { city: data.city } : {}), ...(data.segment ? { segment: data.segment } : {}) }
+    });
+
+    let contact: { id: string; doNotContact: boolean } | null = null;
+    if (data.contactEmail || data.contactPhone || data.contactName) {
+      const or = [
+        ...(data.contactEmail ? [{ email: data.contactEmail }] : []),
+        ...(data.contactPhone ? [{ phone: data.contactPhone }] : [])
+      ];
+      contact = or.length ? await tx.contact.findFirst({ where: { companyId: company.id, OR: or }, select: { id: true, doNotContact: true } }) : null;
+      if (!contact) {
+        contact = await tx.contact.create({ data: { companyId: company.id, name: data.contactName, email: data.contactEmail, phone: data.contactPhone }, select: { id: true, doNotContact: true } });
+      }
+    }
+
+    const prospect = await tx.prospect.create({
+      data: {
+        companyId: company.id, contactId: contact?.id, source: data.source, sourceExternalId: data.sourceExternalId,
+        dedupeKey: data.dedupeKey, status: contact?.doNotContact ? "DO_NOT_CONTACT" : data.status,
+        score: data.score, temperature: data.temperature, country: data.country, city: data.city, segment: data.segment,
+        problemDetected: data.problemDetected, recommendedService: data.recommendedService,
+        qualificationReason: data.qualificationReason, doNotContact: Boolean(contact?.doNotContact),
+        ...(data.rawData ? { rawData: data.rawData as Prisma.InputJsonValue } : {})
+      },
+      include: { company: true, contact: true }
+    });
+    await tx.prospectActivity.create({ data: { prospectId: prospect.id, type: "CAPTURED", description: "Lead capturado via " + data.source } });
+    return { duplicate: false, prospect };
+  });
+}
+
 function publicUser(user: { id: string; email: string }): UserSafe {
   return { id: user.id, email: user.email };
 }
@@ -269,6 +386,7 @@ app.use(cookieParser());
 
 // Block cross-site browser mutations. MCP is separately protected by a service token.
 app.use("/api", (req, res, next) => {
+  if (req.path.startsWith("/integrations/n8n/")) return next();
   if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
     const origin = req.get("origin");
     if (origin !== APP_ORIGIN) {
@@ -360,6 +478,99 @@ app.post("/api/auth/login", loginLimiter, async (req, res, next) => {
   }
 });
 
+function requireN8nIntegration(req: Request, res: Response, next: NextFunction) {
+  const expected = process.env.N8N_API_TOKEN;
+  const authorization = req.get("authorization") || "";
+  const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  if (!safeEqual(expected, supplied)) {
+    res.status(401).json({ error: "Credencial de integração inválida." });
+    return;
+  }
+  next();
+}
+
+const n8nIngestLimiter = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false });
+
+app.get("/api/integrations/n8n/prospects", n8nIngestLimiter, requireN8nIntegration, async (req, res, next) => {
+  try {
+    const requestedStatus = String(req.query.status || "NEW").toUpperCase();
+    if (!(PROSPECT_STATUSES as readonly string[]).includes(requestedStatus)) {
+      res.status(400).json({ error: "Status de lead inválido." });
+      return;
+    }
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 30));
+    const rows = await prisma.prospect.findMany({
+      where: { status: requestedStatus, doNotContact: false },
+      include: {
+        company: { select: { name: true, website: true, domain: true, city: true, country: true, segment: true } },
+        contact: { select: { name: true, email: true, phone: true, doNotContact: true } }
+      },
+      orderBy: [{ createdAt: "asc" }],
+      take: limit
+    });
+    res.json(rows);
+  } catch (error) { next(error); }
+});
+
+app.post("/api/integrations/n8n/prospects", n8nIngestLimiter, requireN8nIntegration, async (req, res, next) => {
+  try {
+    const result = await saveProspect(req.body);
+    res.status(result.duplicate ? 200 : 201).json({ duplicate: result.duplicate, id: result.prospect.id, status: result.prospect.status, doNotContact: result.prospect.doNotContact });
+  } catch (error) {
+    if (error instanceof Error && /Nome da empresa|objeto de lead/.test(error.message)) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    next(error);
+  }
+});
+
+app.post("/api/integrations/n8n/prospects/:id/qualification", n8nIngestLimiter, requireN8nIntegration, async (req, res, next) => {
+  try {
+    const scoreRaw = Number(req.body?.score);
+    if (!Number.isFinite(scoreRaw) || scoreRaw < 0 || scoreRaw > 100) {
+      res.status(400).json({ error: "Score deve estar entre 0 e 100." });
+      return;
+    }
+    const temperatureRaw = String(req.body?.temperature || (scoreRaw >= 75 ? "HOT" : scoreRaw >= 45 ? "WARM" : "COLD")).toUpperCase();
+    if (!(PROSPECT_TEMPERATURES as readonly string[]).includes(temperatureRaw)) {
+      res.status(400).json({ error: "Temperatura de lead inválida." });
+      return;
+    }
+    const prospectId = String(req.params.id);
+    const current = await prisma.prospect.findUnique({ where: { id: prospectId } });
+    if (!current) { res.status(404).json({ error: "Lead não encontrado." }); return; }
+    if (current.doNotContact) { res.status(409).json({ error: "Lead bloqueado por opt-out; qualificação não pode reativá-lo." }); return; }
+
+    const problemDetected = cleanText(req.body?.problemDetected, 1200);
+    const recommendedService = cleanText(req.body?.recommendedService, 500);
+    const qualificationReason = cleanText(req.body?.qualificationReason, 1200);
+    const nextStatus = req.body?.qualified === true ? "QUALIFIED" : current.status;
+    const row = await prisma.$transaction(async tx => {
+      const updated = await tx.prospect.update({
+        where: { id: prospectId },
+        data: {
+          score: Math.round(scoreRaw),
+          temperature: temperatureRaw,
+          status: nextStatus,
+          problemDetected,
+          recommendedService,
+          qualificationReason
+        },
+        include: {
+          company: { select: { id: true, name: true, website: true, domain: true } },
+          contact: { select: { id: true, name: true, email: true, phone: true, doNotContact: true } }
+        }
+      });
+      await tx.prospectActivity.create({
+        data: { prospectId: current.id, type: "AI_QUALIFIED", description: "Qualificação registrada pelo n8n (score " + Math.round(scoreRaw) + ")." }
+      });
+      return updated;
+    });
+    res.json(row);
+  } catch (error) { next(error); }
+});
+
 // All remaining /api routes require the owner's server-side session cookie.
 app.use("/api", requireAuth);
 
@@ -404,16 +615,98 @@ app.post("/api/auth/change-password", async (req: AuthRequest, res, next) => {
 
 app.get("/api/dashboard", async (_req, res, next) => {
   try {
-    const [opportunities, proposals, won, notifications] = await Promise.all([
+    const [opportunities, prospects, proposals, won, notifications] = await Promise.all([
       prisma.opportunity.count({ where: { status: { notIn: ["Ganho", "Perdido"] } } }),
+      prisma.prospect.count(),
       prisma.proposal.count(),
       prisma.opportunity.count({ where: { status: "Ganho" } }),
       prisma.notification.count({ where: { readAt: null } })
     ]);
-    res.json({ activeOpportunities: opportunities, proposals, won, unreadNotifications: notifications });
+    res.json({ activeOpportunities: opportunities, prospects, proposals, won, unreadNotifications: notifications });
   } catch (error) {
     next(error);
   }
+});
+
+
+app.get("/api/prospects", async (_req, res, next) => {
+  try {
+    const rows = await prisma.prospect.findMany({
+      include: {
+        company: { select: { id: true, name: true, website: true, domain: true } },
+        contact: { select: { id: true, name: true, email: true, phone: true, doNotContact: true } }
+      },
+      orderBy: [{ score: "desc" }, { createdAt: "desc" }],
+      take: 500
+    });
+    res.json(rows);
+  } catch (error) { next(error); }
+});
+
+app.post("/api/prospects", async (req, res, next) => {
+  try {
+    const result = await saveProspect({ ...req.body, source: req.body?.source || "MANUAL" });
+    res.status(result.duplicate ? 200 : 201).json({ ...result.prospect, duplicate: result.duplicate });
+  } catch (error) {
+    if (error instanceof Error && /Nome da empresa|objeto de lead/.test(error.message)) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    next(error);
+  }
+});
+
+app.patch("/api/prospects/:id", async (req, res, next) => {
+  try {
+    const status = typeof req.body?.status === "string" ? req.body.status.toUpperCase() : undefined;
+    if (!status || !(PROSPECT_STATUSES as readonly string[]).includes(status)) {
+      res.status(400).json({ error: "Etapa de lead inválida." });
+      return;
+    }
+    const current = await prisma.prospect.findUnique({ where: { id: req.params.id } });
+    if (!current) { res.status(404).json({ error: "Lead não encontrado." }); return; }
+    if (current.doNotContact && status !== "DO_NOT_CONTACT") {
+      res.status(409).json({ error: "Este contato possui opt-out e não pode voltar ao funil de contato." });
+      return;
+    }
+    const row = await prisma.$transaction(async tx => {
+      const updated = await tx.prospect.update({
+        where: { id: current.id },
+        data: { status, ...(status === "DO_NOT_CONTACT" ? { doNotContact: true } : {}) },
+        include: {
+          company: { select: { id: true, name: true, website: true, domain: true } },
+          contact: { select: { id: true, name: true, email: true, phone: true, doNotContact: true } }
+        }
+      });
+      if (status === "DO_NOT_CONTACT" && current.contactId) {
+        await tx.contact.update({ where: { id: current.contactId }, data: { doNotContact: true } });
+      }
+      await tx.prospectActivity.create({ data: { prospectId: current.id, type: "STATUS_CHANGED", description: "Etapa alterada para " + status } });
+      return updated;
+    });
+    res.json(row);
+  } catch (error) { next(error); }
+});
+
+app.post("/api/prospects/:id/opt-out", async (req, res, next) => {
+  try {
+    const current = await prisma.prospect.findUnique({ where: { id: req.params.id } });
+    if (!current) { res.status(404).json({ error: "Lead não encontrado." }); return; }
+    const row = await prisma.$transaction(async tx => {
+      const updated = await tx.prospect.update({
+        where: { id: current.id },
+        data: { doNotContact: true, status: "DO_NOT_CONTACT" },
+        include: {
+          company: { select: { id: true, name: true, website: true, domain: true } },
+          contact: { select: { id: true, name: true, email: true, phone: true, doNotContact: true } }
+        }
+      });
+      if (current.contactId) await tx.contact.update({ where: { id: current.contactId }, data: { doNotContact: true } });
+      await tx.prospectActivity.create({ data: { prospectId: current.id, type: "OPT_OUT", description: "Contato bloqueado para futuras abordagens." } });
+      return updated;
+    });
+    res.json(row);
+  } catch (error) { next(error); }
 });
 
 app.get("/api/opportunities", async (_req, res, next) => {

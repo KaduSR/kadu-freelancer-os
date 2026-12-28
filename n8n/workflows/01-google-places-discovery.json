@@ -1,0 +1,193 @@
+{
+  "name": "KaduDev — Google Places para CRM",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "c0f3f95d-8ab7-4e3b-9d1d-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "query",
+              "value": "barbearias",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "city",
+              "value": "Rio de Janeiro",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "country",
+              "value": "BR",
+              "type": "string"
+            },
+            {
+              "id": "4",
+              "name": "segment",
+              "value": "Barbearia",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c0f3f95d-8ab7-4e3b-9d1d-000000000002",
+      "name": "Parâmetros da busca",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://places.googleapis.com/v1/places:searchText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Goog-FieldMask",
+              "value": "places.id,places.displayName,places.formattedAddress,places.websiteUri,places.nationalPhoneNumber,places.rating,places.types"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ textQuery: $json.query + ' em ' + $json.city, pageSize: 20, languageCode: 'pt-BR', regionCode: 'BR' }) }}",
+        "options": {}
+      },
+      "id": "c0f3f95d-8ab7-4e3b-9d1d-000000000003",
+      "name": "Google Places — Search Text",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURE_GOOGLE_PLACES_CREDENTIAL",
+          "name": "Google Places API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Parâmetros da busca').first().json;\nconst response = $input.first()?.json || {};\nconst places = Array.isArray(response.places) ? response.places : [];\nreturn places.map(place => {\n  const website = place.websiteUri || '';\n  let domain = '';\n  try { domain = website ? new URL(website).hostname.replace(/^www\\\\./, '') : ''; } catch {}\n  return { json: {\n    companyName: place.displayName?.text || 'Empresa sem nome',\n    website,\n    domain,\n    contactPhone: place.nationalPhoneNumber || '',\n    city: cfg.city,\n    country: cfg.country,\n    segment: cfg.segment,\n    source: 'GOOGLE_PLACES',\n    sourceExternalId: place.id || '',\n    score: 0,\n    temperature: 'COLD',\n    rawData: place\n  }};\n});",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "c0f3f95d-8ab7-4e3b-9d1d-000000000004",
+      "name": "Normalizar empresas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://crm.kadudev.com/api/integrations/n8n/prospects",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": []
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "c0f3f95d-8ab7-4e3b-9d1d-000000000005",
+      "name": "Salvar no KaduDev CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURE_KADUDEV_CRM_API_CREDENTIAL",
+          "name": "KaduDev CRM API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parâmetros da busca",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parâmetros da busca": {
+      "main": [
+        [
+          {
+            "node": "Google Places — Search Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Places — Search Text": {
+      "main": [
+        [
+          {
+            "node": "Normalizar empresas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar empresas": {
+      "main": [
+        [
+          {
+            "node": "Salvar no KaduDev CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

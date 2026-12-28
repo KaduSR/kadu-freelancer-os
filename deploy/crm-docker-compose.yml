@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kadu_crm
+      POSTGRES_USER: kadu_crm
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    volumes:
+      - kadudev-crm-postgres-data:/var/lib/postgresql/data
+    networks:
+      - data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kadu_crm -d kadu_crm"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  app:
+    image: ghcr.io/kadusr/kadu-freelancer-os:frontend-latest
+    pull_policy: always
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      APP_ORIGIN: https://crm.kadudev.com
+      COOKIE_SECURE: "true"
+      SESSION_TTL_HOURS: "168"
+      DATABASE_URL: postgresql://kadu_crm:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/kadu_crm?schema=public
+      OWNER_SETUP_TOKEN: ${OWNER_SETUP_TOKEN:?OWNER_SETUP_TOKEN is required}
+      MCP_API_TOKEN: ${MCP_API_TOKEN:?MCP_API_TOKEN is required}
+      N8N_API_TOKEN: ${N8N_API_TOKEN:?N8N_API_TOKEN is required}
+    networks:
+      - traefik-proxy
+      - data
+    labels:
+      - "traefik.enable=true"
+      - 'traefik.http.routers.kadudev-crm.rule=Host(`crm.kadudev.com`)'
+      - "traefik.http.routers.kadudev-crm.entrypoints=websecure"
+      - "traefik.http.routers.kadudev-crm.tls=true"
+      - "traefik.http.routers.kadudev-crm.tls.certresolver=letsencrypt"
+      - "traefik.http.services.kadudev-crm.loadbalancer.server.port=3000"
+      - "traefik.docker.network=traefik-proxy"
+
+networks:
+  traefik-proxy:
+    external: true
+    name: traefik-proxy
+  data:
+    internal: true
+
+volumes:
+  kadudev-crm-postgres-data:
+    name: kadudev-crm-postgres-data

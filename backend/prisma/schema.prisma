@@ -126,3 +126,87 @@ model AgentEvent {
 
   @@index([createdAt])
 }
+
+model Company {
+  id          String     @id @default(cuid())
+  name        String
+  domain      String?
+  website     String?
+  country     String?    @default("BR")
+  city        String?
+  segment     String?
+  source      String?
+  notes       String?
+  dedupeKey   String?    @unique
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  contacts    Contact[]
+  prospects   Prospect[]
+
+  @@index([name])
+  @@index([country, city, segment])
+}
+
+model Contact {
+  id             String     @id @default(cuid())
+  companyId      String?
+  name           String?
+  email          String?
+  phone          String?
+  jobTitle       String?
+  doNotContact   Boolean    @default(false)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  company        Company?   @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  prospects      Prospect[]
+
+  @@index([companyId])
+  @@index([email])
+  @@index([phone])
+  @@index([doNotContact])
+}
+
+model Prospect {
+  id                   String            @id @default(cuid())
+  companyId            String?
+  contactId            String?
+  source               String
+  sourceExternalId     String?
+  dedupeKey             String            @unique
+  status                String            @default("NEW")
+  score                 Int               @default(0)
+  temperature           String            @default("COLD")
+  country               String?           @default("BR")
+  city                  String?
+  segment               String?
+  problemDetected       String?
+  recommendedService    String?
+  qualificationReason   String?
+  nextActionAt          DateTime?
+  doNotContact          Boolean           @default(false)
+  rawData               Json?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  company               Company?          @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact               Contact?          @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  activities            ProspectActivity[]
+
+  @@index([status])
+  @@index([source])
+  @@index([score])
+  @@index([temperature])
+  @@index([nextActionAt])
+  @@index([createdAt])
+}
+
+model ProspectActivity {
+  id          String    @id @default(cuid())
+  prospectId  String
+  type        String
+  description String
+  payload     Json?
+  createdAt   DateTime  @default(now())
+  prospect    Prospect  @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+
+  @@index([prospectId, createdAt])
+}

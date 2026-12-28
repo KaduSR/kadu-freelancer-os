@@ -1,0 +1,203 @@
+{
+  "name": "KaduDev — IA qualifica novos leads",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d7cfe3c9-9ef2-4d23-8a5f-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://crm.kadudev.com/api/integrations/n8n/prospects?status=NEW&limit=25",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "d7cfe3c9-9ef2-4d23-8a5f-000000000002",
+      "name": "Carregar leads novos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURE_KADUDEV_CRM_API_CREDENTIAL",
+          "name": "KaduDev CRM API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst rows = items.length === 1 && Array.isArray(items[0].json)\n  ? items[0].json\n  : items.map(item => item.json);\nreturn rows.map(row => ({ json: row }));",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "d7cfe3c9-9ef2-4d23-8a5f-000000000003",
+      "name": "Separar leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', response_format: { type: 'json_object' }, messages: [ { role: 'system', content: 'Você é um analista de pré-vendas B2B. Analise somente os dados fornecidos. Não invente problemas, tecnologias utilizadas, faturamento, tamanho da empresa ou intenção de compra. Quando não houver evidência, declare insuficiência de dados e use score baixo. Retorne apenas JSON com score (inteiro 0-100), temperature (COLD/WARM/HOT), problemDetected (texto curto ou vazio), recommendedService (um serviço da lista: site/landing page, sistema web, automação n8n, integração de IA, diagnóstico/sem recomendação), qualificationReason (justificativa baseada nos dados) e qualified (booleano; true somente quando houver aderência e evidência suficiente).' }, { role: 'user', content: JSON.stringify({ company: $json.company?.name, website: $json.company?.website, domain: $json.company?.domain, city: $json.city, country: $json.country, segment: $json.segment, contact: $json.contact?.name, source: $json.source, rawData: $json.rawData }) } ] }) }}",
+        "options": {}
+      },
+      "id": "d7cfe3c9-9ef2-4d23-8a5f-000000000004",
+      "name": "OpenAI — Qualificar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURE_OPENAI_API_CREDENTIAL",
+          "name": "OpenAI API Bearer"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Separar leads').item.json;\\nconst raw = $json.choices?.[0]?.message?.content;\\nlet parsed;\\ntry { parsed = JSON.parse(raw || '{}'); } catch { parsed = {}; }\\nconst score = Math.max(0, Math.min(100, Math.round(Number(parsed.score) || 0)));\\nconst temperatures = ['COLD','WARM','HOT'];\\nconst temperature = temperatures.includes(String(parsed.temperature || '').toUpperCase()) ? String(parsed.temperature).toUpperCase() : (score >= 75 ? 'HOT' : score >= 45 ? 'WARM' : 'COLD');\\nreturn [{ json: { id: lead.id, score, temperature, problemDetected: String(parsed.problemDetected || '').slice(0,1200), recommendedService: String(parsed.recommendedService || '').slice(0,500), qualificationReason: String(parsed.qualificationReason || 'Dados insuficientes para qualificação conclusiva.').slice(0,1200), qualified: parsed.qualified === true && score >= 60 } }];"
+      },
+      "id": "d7cfe3c9-9ef2-4d23-8a5f-000000000005",
+      "name": "Validar resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://crm.kadudev.com/api/integrations/n8n/prospects/' + encodeURIComponent($json.id) + '/qualification' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ score: $json.score, temperature: $json.temperature, problemDetected: $json.problemDetected, recommendedService: $json.recommendedService, qualificationReason: $json.qualificationReason, qualified: $json.qualified }) }}",
+        "options": {}
+      },
+      "id": "d7cfe3c9-9ef2-4d23-8a5f-000000000006",
+      "name": "Salvar qualificação no CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1380,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURE_KADUDEV_CRM_API_CREDENTIAL",
+          "name": "KaduDev CRM API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Carregar leads novos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carregar leads novos": {
+      "main": [
+        [
+          {
+            "node": "Separar leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar leads": {
+      "main": [
+        [
+          {
+            "node": "OpenAI — Qualificar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI — Qualificar": {
+      "main": [
+        [
+          {
+            "node": "Validar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar resposta": {
+      "main": [
+        [
+          {
+            "node": "Salvar qualificação no CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "00000000-0000-4000-8000-000000000002",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
