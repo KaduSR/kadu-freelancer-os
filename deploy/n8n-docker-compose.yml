@@ -46,6 +46,7 @@ services:
       TZ: America/Sao_Paulo
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_TEMPLATES_ENABLED: "false"
+      N8N_INSTANCE_AI_SEARXNG_URL: http://searxng:8080
       EXECUTIONS_DATA_PRUNE: "true"
       EXECUTIONS_DATA_MAX_AGE: 168
     volumes:
@@ -53,6 +54,7 @@ services:
     networks:
       - internal
       - traefik-proxy
+      - assistant
     labels:
       - "traefik.enable=true"
       - 'traefik.http.routers.kadudev-n8n.rule=Host(`n8n.kadudev.com`)'
@@ -73,9 +75,48 @@ services:
     networks:
       - internal
 
+  # SearXNG config volume is initialized once with a unique secret.
+  # No host port is published; only the n8n Assistant can reach it on "assistant".
+  searxng-config:
+    image: alpine:3.22
+    restart: "no"
+    network_mode: none
+    entrypoint: ["/bin/sh", "-ec"]
+    command: |
+      if [ ! -s /config/settings.yml ]; then
+        secret="$(od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]')"
+        cat > /config/settings.yml <<EOF
+      use_default_settings: true
+      server:
+        secret_key: "${secret}"
+        limiter: false
+        public_instance: false
+      search:
+        formats:
+          - html
+          - json
+      EOF
+        chmod 0644 /config/settings.yml
+      fi
+    volumes:
+      - kadudev-n8n-searxng-settings:/config
+
+  searxng:
+    image: ghcr.io/searxng/searxng:latest
+    restart: unless-stopped
+    depends_on:
+      searxng-config:
+        condition: service_completed_successfully
+    volumes:
+      - kadudev-n8n-searxng-settings:/etc/searxng:ro
+    networks:
+      - assistant
+
 networks:
   internal:
     internal: true
+  assistant:
+    driver: bridge
   traefik-proxy:
     external: true
     name: traefik-proxy
@@ -85,3 +126,5 @@ volumes:
     name: kadudev-n8n-postgres-data
   kadudev-n8n-data:
     name: kadudev-n8n-data
+  kadudev-n8n-searxng-settings:
+    name: kadudev-n8n-searxng-settings
