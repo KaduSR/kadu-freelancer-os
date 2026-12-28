@@ -105,7 +105,7 @@ export default function Prospects() {
       await load();
       setDraft(emptyDraft);
       setCreating(false);
-      setNotice(data.duplicate ? "Lead já cadastrado; registro existente atualizado." : "Lead cadastrado no CRM.");
+      setNotice(data.duplicate ? "Lead já cadastrado; registro existente foi mantido." : "Lead cadastrado no CRM.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Falha ao salvar lead.");
     } finally {
