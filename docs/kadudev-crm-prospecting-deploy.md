@@ -18,14 +18,18 @@ Deploy both projects independently. Keep the existing `kadu-freelancer-os`, `bar
 
 ### 1. DNS
 
-Add only these DNS records to the `kadudev.com` zone:
+The authoritative nameservers observed for `kadudev.com` on 2026-12-28 are Cloudflare (`mcgrory.ns.cloudflare.com` and `nadia.ns.cloudflare.com`). Add or verify the records in the **Cloudflare DNS dashboard**, not only in Hostinger's DNS zone.
 
-| Type | Name | Value |
+| Type | Name | Content |
 |---|---|---|
-| A | `crm` | VPS public IPv4 |
-| A | `n8n` | VPS public IPv4 |
+| A | `crm` | `187.77.230.183` |
+| A | `n8n` | `187.77.230.183` |
 
-Do not replace or reset existing website, mail, SPF, DKIM or DMARC records.
+A DNS propagation check returned Cloudflare anycast IPs for `crm` (proxied), but no authoritative record for `n8n`. Verify that `crm`'s origin content is the VPS IP and add the missing `n8n` record in Cloudflare.
+
+For initial Let's Encrypt HTTP certificate issuance, temporarily set both records to **DNS only** (grey cloud). Once Traefik has issued certificates and HTTPS has been verified, Cloudflare proxy can be enabled with SSL/TLS mode **Full (strict)**.
+
+Do not replace or reset existing website, mail, SPF, DKIM or DMARC records. Hostinger accepted matching records in its own DNS list, but those records alone do not update the authoritative Cloudflare zone.
 
 ### 2. CRM project
 
