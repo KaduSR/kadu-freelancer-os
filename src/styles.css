@@ -204,3 +204,33 @@
 .opportunity-capture-modal input:focus,.opportunity-capture-modal select:focus,.opportunity-capture-modal textarea:focus{border-color:rgba(215,168,60,.65);box-shadow:0 0 0 2px rgba(215,168,60,.08)}
 .opportunity-description{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:9px 0;color:#aaa395;font-size:9px;line-height:1.6;white-space:pre-wrap}
 @media(max-width:640px){.capture-grid{grid-template-columns:1fr;gap:0}.opportunity-capture-modal{max-height:calc(100vh - 20px)}}
+
+
+/* CRM B2B / Prospects */
+.prospects-page{display:grid;gap:17px}
+.prospect-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.prospect-stats .stat-card{display:grid;gap:7px}
+.prospect-stats strong{font:600 28px var(--head);color:#eee7da}
+.prospect-stats small{color:#8f897d;font-size:9px}
+.prospect-notice{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid rgba(117,183,141,.22);border-radius:6px;background:rgba(117,183,141,.06);color:#a9c9ad;font-size:10px}
+.prospect-form{padding:20px}
+.prospect-form h2{margin:5px 0;color:#ece5d9;font:600 21px var(--head)}
+.prospect-form p{margin:0;color:#928c80;font-size:9px}
+.prospect-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.prospect-form-grid label{display:grid;gap:7px;color:#c8c1b4;font-size:10px;font-weight:600}
+.prospect-form-grid input,.prospect-form-grid select,.prospect-toolbar select,.prospect-status{width:100%;min-width:0;padding:9px 10px;border:1px solid #484437;border-radius:5px;background:#171714;color:#e7e0d4;font:10px var(--body)}
+.prospect-form-grid .wide{grid-column:1/-1}
+.prospect-form .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:15px}
+.prospect-list-panel{padding:16px}
+.prospect-toolbar{display:grid;grid-template-columns:minmax(0,1fr) 180px auto;gap:9px;margin-bottom:14px}
+.prospect-toolbar .search-field{min-width:0}
+.prospect-table{width:100%;border-collapse:collapse}
+.prospect-table td{vertical-align:middle}
+.prospect-source{color:#d8bd7b;font:8px var(--mono);letter-spacing:.04em}
+.prospect-status{max-width:145px;padding:6px 7px;font-size:9px}
+.prospect-row-actions{display:flex;align-items:center;gap:9px}
+.prospect-block{display:grid;place-items:center;width:27px;height:27px;border:1px solid rgba(204,127,115,.25);border-radius:5px;background:transparent;color:#c99b91}
+.prospect-footnote{display:flex;align-items:flex-start;gap:8px;color:#8c8679;font-size:9px;line-height:1.6}
+.prospect-footnote svg{flex:0 0 auto;color:#d0b16a}
+@media(max-width:950px){.prospect-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.prospect-form,.prospect-list-panel{padding:13px}.prospect-form-grid{grid-template-columns:1fr}.prospect-form-grid .wide{grid-column:auto}.prospect-toolbar{grid-template-columns:1fr}.prospect-toolbar select{width:100%}.prospect-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
