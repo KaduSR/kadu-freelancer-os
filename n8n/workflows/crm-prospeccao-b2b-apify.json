@@ -1,0 +1,121 @@
+{
+  "name": "CRM | Prospecção B2B local com Apify",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "b4c7ad6b-76e4-4c8b-9cc4-5f6c2a5d0101",
+      "name": "Executar manualmente",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/compass~crawler-google-places/run-sync-get-dataset-items?format=json&clean=true",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"searchStringsArray\": [\n    \"clínica odontológica\",\n    \"imobiliária\",\n    \"escritório de contabilidade\"\n  ],\n  \"locationQuery\": \"Valença, Rio de Janeiro, Brazil\",\n  \"maxCrawledPlacesPerSearch\": 10,\n  \"language\": \"pt-BR\",\n  \"scrapeContacts\": false,\n  \"maximumLeadsEnrichmentRecords\": 0,\n  \"verifyLeadsEnrichmentEmails\": false\n}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "b4c7ad6b-76e4-4c8b-9cc4-5f6c2a5d0102",
+      "name": "Coletar empresas no Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "notes": "Selecione uma credencial HTTP Header Auth com Authorization: Bearer <APIFY_API_TOKEN>. A coleta está limitada a 10 resultados por termo; não habilita enriquecimento pago."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const sourceItems = $input.all();\nconst rows = sourceItems.flatMap((item) => Array.isArray(item.json) ? item.json : [item.json]);\n\nreturn rows.flatMap((row) => {\n  const companyName = String(row.title || row.name || \"\").trim();\n  if (!companyName) return [];\n\n  const website = row.website || row.websiteUrl || null;\n  let domain = null;\n  if (website) {\n    try { domain = new URL(website).hostname.toLowerCase().replace(/^www\\\\./, \"\"); }\n    catch { domain = null; }\n  }\n\n  const externalId = row.placeId || row.cid || row.url || `${companyName}|${domain || \"\"}`;\n  const categories = Array.isArray(row.categories) ? row.categories.filter(Boolean).join(\", \") : null;\n\n  return [{\n    json: {\n      companyName,\n      website,\n      domain,\n      country: row.countryCode || \"BR\",\n      city: row.city || null,\n      segment: row.categoryName || categories,\n      contactPhone: row.phone || row.phoneUnformatted || null,\n      source: \"APIFY\",\n      sourceExternalId: String(externalId),\n      score: 0,\n      temperature: \"COLD\",\n      status: \"NEW\",\n      qualificationReason: \"Empresa encontrada em listagem pública; ainda não qualificada.\",\n      rawData: {\n        placeId: row.placeId || null,\n        cid: row.cid || null,\n        url: row.url || null,\n        address: row.address || null,\n        categoryName: row.categoryName || null,\n        rating: row.totalScore ?? null,\n        reviewsCount: row.reviewsCount ?? null,\n        website\n      }\n    }\n  }];\n});"
+      },
+      "id": "b4c7ad6b-76e4-4c8b-9cc4-5f6c2a5d0103",
+      "name": "Normalizar leads para o CRM",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        300
+      ],
+      "notes": "Normaliza apenas dados comerciais públicos. Não coleta e-mails pessoais nem perfis sociais."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://crm.kadudev.com/api/integrations/n8n/prospects",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "b4c7ad6b-76e4-4c8b-9cc4-5f6c2a5d0104",
+      "name": "Enviar lead ao KaduDev CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        300
+      ],
+      "notes": "Selecione uma credencial HTTP Header Auth com Authorization: Bearer <N8N_API_TOKEN> do projeto kadudev-crm."
+    }
+  ],
+  "connections": {
+    "Executar manualmente": {
+      "main": [
+        [
+          {
+            "node": "Coletar empresas no Apify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Coletar empresas no Apify": {
+      "main": [
+        [
+          {
+            "node": "Normalizar leads para o CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar leads para o CRM": {
+      "main": [
+        [
+          {
+            "node": "Enviar lead ao KaduDev CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "active": false,
+  "versionId": "d20c2c23-a33f-47e3-ae1d-0a3e4f6e8e91"
+}
