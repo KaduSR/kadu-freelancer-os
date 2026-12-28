@@ -50,8 +50,10 @@ Provide:
 
 - `N8N_DB_PASSWORD` — independent random 32-byte hex string.
 - `N8N_ENCRYPTION_KEY` — independent random 32-byte hex string; keep it stable for the lifetime of the n8n data volume.
+- `N8N_VERSION` — pin to `3.5.5` (current stable used for this deployment).
+- `N8N_RUNNERS_AUTH_TOKEN` — independent random 32-byte hex token shared by n8n and the runner sidecar.
 
-The editor is routed through Traefik at `https://n8n.kadudev.com`. PostgreSQL and n8n have persistent named volumes and no published host ports. Complete n8n's first-user setup immediately after deployment.
+The editor is routed through Traefik at `https://n8n.kadudev.com`. PostgreSQL and n8n have persistent named volumes and no published host ports. The JavaScript Code nodes run through the isolated external task-runner service on the internal Docker network. This is a single-instance deployment without Redis/queue mode. Complete n8n's first-user setup immediately after deployment.
 
 ## n8n credentials
 
