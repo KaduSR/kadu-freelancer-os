@@ -537,7 +537,8 @@ app.post("/api/integrations/n8n/prospects/:id/qualification", n8nIngestLimiter, 
       res.status(400).json({ error: "Temperatura de lead inválida." });
       return;
     }
-    const current = await prisma.prospect.findUnique({ where: { id: req.params.id } });
+    const prospectId = String(req.params.id);
+    const current = await prisma.prospect.findUnique({ where: { id: prospectId } });
     if (!current) { res.status(404).json({ error: "Lead não encontrado." }); return; }
     if (current.doNotContact) { res.status(409).json({ error: "Lead bloqueado por opt-out; qualificação não pode reativá-lo." }); return; }
 
@@ -547,7 +548,7 @@ app.post("/api/integrations/n8n/prospects/:id/qualification", n8nIngestLimiter, 
     const nextStatus = req.body?.qualified === true ? "QUALIFIED" : current.status;
     const row = await prisma.$transaction(async tx => {
       const updated = await tx.prospect.update({
-        where: { id: current.id },
+        where: { id: prospectId },
         data: {
           score: Math.round(scoreRaw),
           temperature: temperatureRaw,
