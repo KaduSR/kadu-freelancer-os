@@ -84,7 +84,7 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command: |
       if [ ! -s /config/settings.yml ]; then
-        secret="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \\n')"
+        secret="$(od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]')"
         cat > /config/settings.yml <<EOF
       use_default_settings: true
       server:
