@@ -1,5 +1,5 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Building2, Check, Globe2, MapPin, Plus, Search, ShieldAlert, X } from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Check, Plus, Search, ShieldAlert, X } from "lucide-react";
 
 type Prospect = {
   id: string;
@@ -197,7 +197,7 @@ export default function Prospects() {
       </div>
       {loading ? <div className="empty-state">Carregando leads...</div> : filtered.length === 0 ? <div className="empty-state">Nenhum lead encontrado. Importe empresas pelo n8n ou cadastre manualmente.</div> :
         <div className="table-wrap"><table className="prospect-table">
-          <thead><tr><th>EMPRESA</th><th>CONTATO</th><th>ORIGEM</th><th>SCORE</th><th>ETAPA</th><th>PRÓXIMA AÇÃO</th></tr></thead>
+          <thead><tr><th>EMPRESA</th><th>CONTATO</th><th>ORIGEM</th><th>SCORE</th><th>ETAPA</th><th>CADASTRO</th></tr></thead>
           <tbody>{filtered.map(row => <tr key={row.id}>
             <td><div className="project-title">{row.company?.name || "Empresa sem nome"}</div><div className="muted tiny">{row.segment || "Sem segmento"} · {row.city || row.country || "Local não informado"}</div></td>
             <td><div>{row.contact?.name || "—"}</div><div className="muted tiny">{row.contact?.email || row.contact?.phone || ""}</div></td>
