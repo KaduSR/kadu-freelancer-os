@@ -250,8 +250,8 @@ function normalizeProspectInput(input: unknown) {
   const recommendedService = cleanText(raw.recommendedService ?? raw.proposedSolution, 500);
   const problemDetected = cleanText(raw.problemDetected, 1200);
   const qualificationReason = cleanText(raw.qualificationReason, 1200);
-  const dedupeBasis = sourceExternalId ? source + "|external|" + sourceExternalId
-    : domain ? "domain|" + domain
+  const dedupeBasis = domain ? "domain|" + domain
+    : sourceExternalId ? source + "|external|" + sourceExternalId
     : [country, city || "", segment || "", normalizeImportKey(companyName)].join("|");
   const dedupeKey = sha256(dedupeBasis.toLowerCase());
   let rawData: unknown;
@@ -470,8 +470,7 @@ app.post("/api/auth/login", loginLimiter, async (req, res, next) => {
   }
 });
 
-const n8nIngestLimiter = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false });
-app.post("/api/integrations/n8n/prospects", n8nIngestLimiter, async (req, res, next) => {
+function requireN8nIntegration(req: Request, res: Response, next: NextFunction) {
   const expected = process.env.N8N_API_TOKEN;
   const authorization = req.get("authorization") || "";
   const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
@@ -479,6 +478,33 @@ app.post("/api/integrations/n8n/prospects", n8nIngestLimiter, async (req, res, n
     res.status(401).json({ error: "Credencial de integração inválida." });
     return;
   }
+  next();
+}
+
+const n8nIngestLimiter = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false });
+
+app.get("/api/integrations/n8n/prospects", n8nIngestLimiter, requireN8nIntegration, async (req, res, next) => {
+  try {
+    const requestedStatus = String(req.query.status || "NEW").toUpperCase();
+    if (!(PROSPECT_STATUSES as readonly string[]).includes(requestedStatus)) {
+      res.status(400).json({ error: "Status de lead inválido." });
+      return;
+    }
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 30));
+    const rows = await prisma.prospect.findMany({
+      where: { status: requestedStatus, doNotContact: false },
+      include: {
+        company: { select: { name: true, website: true, domain: true, city: true, country: true, segment: true } },
+        contact: { select: { name: true, email: true, phone: true, doNotContact: true } }
+      },
+      orderBy: [{ createdAt: "asc" }],
+      take: limit
+    });
+    res.json(rows);
+  } catch (error) { next(error); }
+});
+
+app.post("/api/integrations/n8n/prospects", n8nIngestLimiter, requireN8nIntegration, async (req, res, next) => {
   try {
     const result = await saveProspect(req.body);
     res.status(result.duplicate ? 200 : 201).json({ duplicate: result.duplicate, id: result.prospect.id, status: result.prospect.status, doNotContact: result.prospect.doNotContact });
@@ -489,6 +515,51 @@ app.post("/api/integrations/n8n/prospects", n8nIngestLimiter, async (req, res, n
     }
     next(error);
   }
+});
+
+app.post("/api/integrations/n8n/prospects/:id/qualification", n8nIngestLimiter, requireN8nIntegration, async (req, res, next) => {
+  try {
+    const scoreRaw = Number(req.body?.score);
+    if (!Number.isFinite(scoreRaw) || scoreRaw < 0 || scoreRaw > 100) {
+      res.status(400).json({ error: "Score deve estar entre 0 e 100." });
+      return;
+    }
+    const temperatureRaw = String(req.body?.temperature || (scoreRaw >= 75 ? "HOT" : scoreRaw >= 45 ? "WARM" : "COLD")).toUpperCase();
+    if (!(PROSPECT_TEMPERATURES as readonly string[]).includes(temperatureRaw)) {
+      res.status(400).json({ error: "Temperatura de lead inválida." });
+      return;
+    }
+    const current = await prisma.prospect.findUnique({ where: { id: req.params.id } });
+    if (!current) { res.status(404).json({ error: "Lead não encontrado." }); return; }
+    if (current.doNotContact) { res.status(409).json({ error: "Lead bloqueado por opt-out; qualificação não pode reativá-lo." }); return; }
+
+    const problemDetected = cleanText(req.body?.problemDetected, 1200);
+    const recommendedService = cleanText(req.body?.recommendedService, 500);
+    const qualificationReason = cleanText(req.body?.qualificationReason, 1200);
+    const nextStatus = req.body?.qualified === true ? "QUALIFIED" : current.status;
+    const row = await prisma.$transaction(async tx => {
+      const updated = await tx.prospect.update({
+        where: { id: current.id },
+        data: {
+          score: Math.round(scoreRaw),
+          temperature: temperatureRaw,
+          status: nextStatus,
+          problemDetected,
+          recommendedService,
+          qualificationReason
+        },
+        include: {
+          company: { select: { id: true, name: true, website: true, domain: true } },
+          contact: { select: { id: true, name: true, email: true, phone: true, doNotContact: true } }
+        }
+      });
+      await tx.prospectActivity.create({
+        data: { prospectId: current.id, type: "AI_QUALIFIED", description: "Qualificação registrada pelo n8n (score " + Math.round(scoreRaw) + ")." }
+      });
+      return updated;
+    });
+    res.json(row);
+  } catch (error) { next(error); }
 });
 
 // All remaining /api routes require the owner's server-side session cookie.
