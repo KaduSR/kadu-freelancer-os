@@ -222,7 +222,15 @@ function normalizeWebsite(value: unknown): { website?: string; domain?: string }
     return { website: parsed.toString().slice(0, 2048), domain: parsed.hostname.toLowerCase().replace(/^www\./, "").slice(0, 255) };
   } catch { return {}; }
 }
-function normalizeProspectInput(input: unknown) {
+type NormalizedProspectInput = {
+  companyName: string; website?: string; domain?: string; country: string; city?: string; segment?: string;
+  contactName?: string; contactEmail?: string; contactPhone?: string;
+  source: typeof PROSPECT_SOURCES[number]; sourceExternalId?: string;
+  recommendedService?: string; problemDetected?: string; qualificationReason?: string;
+  score: number; status: typeof PROSPECT_STATUSES[number];
+  temperature: typeof PROSPECT_TEMPERATURES[number]; dedupeKey: string; rawData?: unknown;
+};
+function normalizeProspectInput(input: unknown): { data?: NormalizedProspectInput; error?: string } {
   if (!input || typeof input !== "object" || Array.isArray(input)) return { error: "Envie um objeto de lead válido." };
   const raw = input as Record<string, unknown>;
   const companyName = cleanText(raw.companyName ?? raw.name ?? raw.businessName, 200);
