@@ -290,6 +290,12 @@ function Integrations({navigate}:{navigate:(v:View)=>void}){
     {id:"fiverr",title:"Fiverr API",category:"api",channel:"API oficial",status:"Aguardando aprovação",tone:"neutral",icon:"api",summary:"Conector futuro para operações e dados explicitamente permitidos pela API.",detail:"Acesso automatizado só é permitido por conexões expressamente autorizadas pela Fiverr. Isso não cria uma exceção para scraping genérico ou cookies de sessão."},
     {id:"playwright",title:"Playwright autorizado",category:"browser",channel:"Automação de navegador",status:"Bloqueado por padrão",tone:"neutral",icon:"browser",summary:"Playwright será usado primeiro para testar o próprio Kadu Freelancer OS.",detail:"Playwright testa o próprio Kadu OS. Não será usado para ler páginas autenticadas ou reutilizar cookies de marketplaces, salvo autorização expressa que cubra exatamente esse método e escopo."}
   ] as const;
+  const accountLoginUrls:Record<string,string>={
+    workana:"https://www.workana.com/pt/login",
+    "99freelas":"https://www.99freelas.com.br/login",
+    upwork:"https://www.upwork.com/ab/account-security/login",
+    fiverr:"https://www.fiverr.com/login"
+  };
   const visibleSources=filter==="all"?sources:sources.filter(source=>source.category===filter);
   const iconFor=(icon:string)=>{
     if(icon==="file")return <FileText size={19}/>;
@@ -320,7 +326,10 @@ function Integrations({navigate}:{navigate:(v:View)=>void}){
         <p className="source-summary">{source.summary}</p>
         {expanded===source.id&&<div className="source-detail" role="status">{source.detail}</div>}
         <div className="source-card-footer">
-          {source.id==="manual"?<button type="button" className="text-link" onClick={()=>navigate("opportunities")}>Abrir oportunidades <ArrowRight size={14}/></button>:<button type="button" className="source-detail-trigger" aria-expanded={expanded===source.id} onClick={()=>setExpanded(v=>v===source.id?null:source.id)}>{expanded===source.id?"Ocultar detalhes":"Ver detalhes"} <ChevronDown size={14}/></button>}
+          <div className="source-card-actions">
+            {source.id==="manual"?<button type="button" className="text-link" onClick={()=>navigate("opportunities")}>Abrir oportunidades <ArrowRight size={14}/></button>:<button type="button" className="source-detail-trigger" aria-expanded={expanded===source.id} onClick={()=>setExpanded(v=>v===source.id?null:source.id)}>{expanded===source.id?"Ocultar detalhes":"Ver detalhes"} <ChevronDown size={14}/></button>}
+            {accountLoginUrls[source.id]&&<a className="text-link" href={accountLoginUrls[source.id]} target="_blank" rel="noreferrer">Entrar na conta <ArrowUpRight size={14}/></a>}
+          </div>
           <span className="source-id">{source.id.toUpperCase()}</span>
         </div>
       </article>)}
