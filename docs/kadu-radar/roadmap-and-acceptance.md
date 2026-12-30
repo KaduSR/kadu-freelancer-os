@@ -6,8 +6,9 @@
 - [x] Política de fontes e contratos n8n.
 - [x] PRD 1.2 e política de outreach.
 - [x] Auditoria documental preliminar do CRM.
-- [ ] Inventário read-only de staging/produção autorizado.
-- [ ] Confirmar migration history e schema real.
+- [x] Inventário read-only autorizado do banco `kadu_crm` e coleta do schema real.
+- [x] Inspecionar a migration history aplicada no `kadu_crm` (quatro migrations reportadas, sem reversão).
+- [ ] Confirmar se `kadu_crm` é a fonte de dados oficial do Kadu Freelancer OS e reconciliar schema/migrations com o artefato efetivamente implantado.
 - [ ] Validar Prisma, build e migration em staging.
 - [ ] Aprovar modelo definitivo de originChannel/suppression.
 
