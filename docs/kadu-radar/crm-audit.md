@@ -3,7 +3,7 @@ Data: 30/12/2026
 Repositório analisado: KaduSR/kadu-freelancer-os  
 Branch de trabalho: feature/kadu-radar-foundation  
 Escopo: leitura do schema Prisma, API Express, contratos e documentação existente.  
-Estado: auditoria documental preliminar; não houve conexão ao banco de produção, inspeção de dados reais ou execução de migrations.
+Estado: auditoria documental e inspeção operacional read-only do banco `kadu_crm` concluídas parcialmente. O banco foi confirmado como utilizado pelo `kadudev-crm-app-1`; ainda não foi comprovado que seja a fonte de dados oficial do frontend `freelancer.kadudev.com`. Nenhuma migration foi executada.
 
 ## 1. Resumo executivo
 
@@ -11,7 +11,7 @@ O Kadu Freelancer OS já possui duas entidades distintas que não devem ser conf
 - `Opportunity`: oportunidades freelance provenientes de plataformas e cadastro/importação.
 - `Prospect`: prospecção B2B/empresas, relacionada a `Company` e `Contact`.
 
-Também existem `Proposal`, `ProspectActivity`, `ImportBatch`, `AgentEvent` e campos `doNotContact`. A fundação Radar adicionou histórico de scoring, histórico de status, fontes, perfis de scoring, Project, Invoice e Payment.
+Também existem `Proposal`, `ProspectActivity`, `ImportBatch`, `AgentEvent` e campos `doNotContact`. A documentação/fundação versionada prevê estruturas adicionais de histórico de scoring/status, fontes e perfis de scoring, Project, Invoice e Payment; porém, essas estruturas não apareceram no snapshot read-only do banco `kadu_crm` recebido em 30/12/2026. É necessário reconciliar a branch e as migrations com o banco antes de considerar esses recursos implantados.
 
 Conclusão: Trilho A deve continuar em Opportunity. Trilho B deve usar Prospect/Company/Contact sempre que possível. Não fundir os dois pipelines em uma tabela genérica sem uma migração de domínio aprovada.
 
@@ -120,12 +120,11 @@ Criar registro auditável de tentativas, bloqueios e envios. Guardar idempotency
 
 ## 7. Riscos encontrados na fundação Prisma atual
 
-- A migration da fundação cria índice único composto Opportunity(platform, externalId); PostgreSQL permite múltiplos NULL, mas registros existentes com externalId preenchido duplicado podem impedir a migration. Fazer query de pré-checagem em staging.
-- Verificar compatibilidade do schema e migration com a migration history real antes de deploy.
-- A fundação adicionou Project/Invoice/Payment; confirmar se já existem tabelas ou entidades equivalentes no banco real antes de aplicar.
-- O código atual tem status em strings; não converter status em enum nesta fase sem mapear valores persistidos.
-- O modelo Prospect já tem doNotContact; não duplicar a lógica, mas adicionar supressão global e checagem transacional quando Trilho B chegar.
-- O schema atual possui OpportunityScoreHistory e OpportunityStatusHistory, mas é preciso verificar se as rotas atuais realmente gravam os históricos; presença no schema não significa auditoria operacional implementada.
+- A documentação da fundação prevê índice único composto `Opportunity(platform, externalId)`; o snapshot real recebido não apresenta a coluna `externalId`. Confirmar a migration correspondente e sua aplicabilidade antes de qualquer execução.
+- O banco `kadu_crm` registra quatro migrations aplicadas; reconciliar os nomes e arquivos exatos com a migration history versionada na branch.
+- `Project`, `Invoice`, `Payment`, `OpportunityScoreHistory`, `OpportunityStatusHistory` e estruturas de fontes não aparecem no snapshot do banco `kadu_crm`; não assumir que foram implantados.
+- O código/modelo documentado utiliza status e source como strings; não converter para enum sem mapear valores persistidos. As tabelas comerciais consultadas estavam vazias, portanto ainda não há valores operacionais para validar nesses seis domínios.
+- `Prospect` e `Contact` possuem `doNotContact`; como ambas as tabelas estavam vazias, não foi possível testar divergências ou o comportamento real de opt-out. A supressão global continua não comprovada.
 
 ## 8. Plano de auditoria de dados em staging
 
@@ -164,7 +163,9 @@ O middleware atual protege rotas n8n com token Bearer e rate limit, mas o futuro
 
 Webhooks devem validar assinatura, timestamp, replay window e idempotency key. Kill switch deve existir no backend e ser independente do estado do workflow. Falhas são fail-closed.
 
-## 11. Resultado da tentativa de auditoria operacional — 30/12/2026
+## 11. Resultado da primeira tentativa de auditoria operacional — 30/12/2026
+
+**Nota histórica:** esta seção registra a primeira tentativa, anterior à inspeção read-only fornecida posteriormente. Os bloqueios descritos aqui foram parcialmente superados; consultar as seções 13 e 14 para as evidências atualizadas.
 
 Foram realizadas apenas consultas de inventário, sem escrita:
 
@@ -186,18 +187,11 @@ Foram realizadas apenas consultas de inventário, sem escrita:
 ### Próximo requisito para concluir F0
 Disponibilizar um canal read-only para o PostgreSQL que atende o Kadu Freelancer OS, preferencialmente uma credencial temporária de leitura restrita ao schema necessário ou um dump de schema sem dados pessoais. Alternativamente, fornecer acesso autorizado à VPS para identificar o serviço/container e executar consultas estritamente read-only. Não compartilhar senha, token ou connection string em texto no chat.
 
-## 12. Estado da auditoria
+## 12. Estado da auditoria — avaliação inicial, substituída parcialmente
 
-Conclusões de código/documentação permanecem preliminares e baseadas no repositório versionado. A auditoria operacional foi tentada, mas ficou bloqueada por indisponibilidade dos projetos Supabase e ausência de conexão identificada ao PostgreSQL da VPS.
+A avaliação desta seção antecedeu a entrega do inventário e das consultas read-only da VPS. O estado atualizado encontra-se nas seções 13 e 14. A auditoria operacional não está totalmente concluída: o banco `kadu_crm` foi inspecionado, mas ainda falta comprovar que ele é a fonte de dados oficial do Kadu Freelancer OS e reconciliar sua migration history com a branch.
 
-Nenhuma migration, query de dados pessoais, alteração de schema, deploy, alteração DNS ou ativação de workflow foi executada.
-
-### Próximos passos
-1. Disponibilizar acesso read-only autorizado ao banco de staging/produção.
-2. Comparar migration history e schema real.
-3. Fechar modelo de originChannel e suppression com base nos dados reais.
-4. Atualizar Prisma e migration somente após aprovação do audit.
-5. Implementar endpoints de Trilho A/F1 antes de qualquer outreach de F5.
+Nenhuma migration, alteração de schema, deploy, alteração DNS ou ativação de workflow foi executada.
 
 
 ## 13. Complemento de auditoria Hostinger VPS — 30/12/2026
@@ -208,7 +202,7 @@ Após autorização expressa do proprietário para uso da integração Hostinger
 - Projeto Docker `kadu-freelancer-os`: container `kadu-freelancer-os-freelancer-web-1`, imagem `ghcr.io/kadusr/kadu-freelancer-os:frontend-1be62d1055a152a1e69920f35570dd0864dcfa79`, estado healthy. Nenhum serviço PostgreSQL aparece no inventário deste projeto.
 - Projeto Docker `kadudev-crm`: container `kadudev-crm-app-1` (healthy) e `kadudev-crm-db-1` (healthy), imagem `postgres:17-alpine`, porta interna 5432.
 - Projeto Docker `kadudev-n8n`: container `kadudev-n8n-postgres-1` (healthy), imagem `postgres:18`, porta interna 5432, além dos containers n8n e runner.
-- Os projetos `kadudev-crm` e `kadudev-n8n` foram identificados como bancos candidatos, mas não há evidência suficiente de que qualquer um deles seja o banco usado pelo serviço `kadu-freelancer-os`.
+- No inventário inicial, `kadudev-crm` e `kadudev-n8n` foram identificados como bancos candidatos. A inspeção posterior confirmou que `kadudev-crm-app-1` conecta ao serviço `db` do projeto `kadudev-crm`, banco `kadu_crm`. Isso comprova a ligação CRM app → banco, mas não comprova que `kadu_crm` seja a fonte oficial do frontend `freelancer.kadudev.com`.
 - A consulta de detalhes do projeto Docker via `vps_docker_get` não retornou conteúdo utilizável nesta sessão. O inventário de containers não expõe variáveis de ambiente nem a URL de conexão.
 - A integração Hostinger disponível não oferece execução de shell/SQL em VPS Linux genérica. A operação `hosting_shell_run` é exclusiva de contas Shared/Cloud hosting e não se aplica à VPS Docker identificada.
 
@@ -223,3 +217,68 @@ Para concluir a inspeção de schema e migration history, é necessário um cana
 
 Não foi habilitado SSH, adicionada chave, alterada regra de firewall, criado túnel, reiniciado container, lido arquivo `.env` ou executado comando dentro dos containers. Nenhuma senha, token ou connection string foi exibida ou coletada.
 
+
+
+## 14. Auditoria read-only do banco kadu_crm — 30/12/2026
+
+A inspeção foi executada pelo proprietário na VPS e compartilhada em formato de saída minimizada. O comando usou BEGIN READ ONLY / transaction_read_only = on; não houve escrita no banco.
+
+### 14.1 Vínculo operacional confirmado e limite
+
+- O container kadudev-crm-app-1 conecta ao host Docker db, porta 5432, banco kadu_crm.
+- db é o alias do container kadudev-crm-db-1 na rede privada kadudev-crm_data.
+- A rede kadudev-crm_data contém apenas app e banco.
+- O frontend freelancer.kadudev.com continua identificado como Nginx estático, sem proxy/API no bundle conforme inventário fornecido.
+- Portanto, a ligação CRM app → kadu_crm está confirmada; a relação desse banco com a aplicação freelancer ainda não está confirmada.
+
+### 14.2 Migration history
+
+Foram reportadas quatro migrations aplicadas em 28/12/2026, sem registro de reversão:
+- init
+- opportunity_imports
+- proposal_human_approval
+- kadudev_prospects
+
+A confirmação desses quatro registros é evidência da migration history do banco consultado. Ainda falta comparar os nomes completos, timestamps e conteúdo/checksum com os arquivos versionados na branch e com a imagem que está em execução.
+
+### 14.3 Contagem real de registros
+
+As seis tabelas comerciais consultadas não possuem registros:
+
+| Tabela | Registros |
+|---|---:|
+| Opportunity | 0 |
+| Proposal | 0 |
+| Company | 0 |
+| Contact | 0 |
+| Prospect | 0 |
+| ProspectActivity | 0 |
+
+As consultas de agrupamento por plataforma/status, origem/status/temperatura e status/origin de Proposal não retornaram linhas. Isso é consistente com as tabelas vazias e não comprova que as regras de domínio estejam funcionando corretamente.
+
+### 14.4 Integridade e deduplicação
+
+- Divergências entre Prospect.doNotContact e Contact.doNotContact: 0 encontradas; não havia relacionamentos para comparar.
+- Grupos de e-mails duplicados após normalização: 0 encontrados; não havia contatos.
+- Essas verificações não validam o comportamento de concorrência, a supressão global ou a idempotência. São apenas verificações de estado atual.
+
+### 14.5 Reconciliação com o snapshot do schema
+
+O snapshot read-only apresentou 12 tabelas no schema público: AgentEvent, Company, Contact, ImportBatch, Notification, Opportunity, Proposal, Prospect, ProspectActivity, Session, User e _prisma_migrations.
+
+Não foram encontradas no banco consultado as estruturas documentadas/propostas OpportunityScoreHistory, OpportunityStatusHistory, SourceSyncRun, Project, Invoice, Payment, suppression global ou outreach log. Também não foram encontradas as colunas originChannel, outreachEnabled e outreachTouches nas tabelas comerciais inspecionadas.
+
+### 14.6 Conclusão desta etapa
+
+- **Concluído:** inventário de schema de kadu_crm, quatro migrations aplicadas reportadas, contagens reais das seis tabelas comerciais e verificações minimizadas de divergência/duplicidade.
+- **Sem achados de dados nessas seis tabelas:** estão vazias; não há dados comerciais atuais a migrar nelas, segundo as contagens fornecidas.
+- **Pendente:** provar que kadu_crm é o banco da aplicação Kadu Freelancer OS; reconciliar a migration history real com os arquivos/commit da branch e a imagem implantada; confirmar backup/restauração; revisar schema Prisma e código em execução.
+- **Não autorizado/executado:** nenhuma migration, alteração de schema, escrita de dados, deploy, restart, alteração de DNS ou ativação de workflow.
+
+### 14.7 Próximas ações recomendadas
+
+1. Identificar no código e no artefato implantado qual serviço/backend é responsável pelo domínio freelancer.kadudev.com; não inferir a partir do nome da imagem.
+2. Comparar migration names/checksums/SQL aplicados no kadu_crm com o histórico do repositório e a versão do container kadudev-crm-app-1.
+3. Confirmar backup recente e procedimento de restore sem executar restauração em produção.
+4. Atualizar o Prisma/schema e preparar migrations somente depois da reconciliação e de um staging validado.
+5. Manter F5/outreach desativado até implementar e testar isolamento de trilhos, supressão global, audit log, idempotência, kill switch e revisão legal.
