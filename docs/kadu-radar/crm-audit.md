@@ -315,12 +315,11 @@ Como o projeto Docker kadu-freelancer-os ainda não tem serviços app e db em ex
 
 ### 15.4 CI da branch
 
-O workflow de validação da PR #10 foi encontrado em execução. Na consulta dos jobs:
-- concluídos com sucesso: instalação frontend, build frontend, testes de navegador, instalação backend, geração Prisma Client, migrations em banco isolado de CI e build backend;
-- em andamento: testes de integração do backend;
-- não foi observado resultado final do workflow nesta consulta.
+O workflow de validação da PR #10 no commit f53893e8c522a73b16e2558a6f05e8ad945c132e (run 52848143540) foi concluído com sucesso. Todos os passos passaram, incluindo build frontend, testes de navegador, geração Prisma Client, aplicação das migrations em PostgreSQL isolado de CI, build backend e testes de integração.
 
-A aplicação de migrations citada aqui ocorreu no banco isolado do CI, não na VPS nem no banco kadu_crm.
+Após as correções documentais da seção 15, foi iniciada nova execução no commit f6e5f6ff5d12f284ca73ae2522dd11064d72cf3e (run 52848474918), que ainda estava em andamento na última consulta.
+
+A aplicação de migrations citada aqui ocorreu exclusivamente no banco isolado do CI, não na VPS nem no banco kadu_crm. Isso não equivale a validação em staging nem autoriza deploy.
 
 ### 15.5 Implicações e próximos passos
 
