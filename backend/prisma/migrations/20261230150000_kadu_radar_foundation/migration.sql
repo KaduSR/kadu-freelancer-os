@@ -1,6 +1,8 @@
 ALTER TABLE "Opportunity"
   ADD COLUMN "externalId" TEXT,
   ADD COLUMN "currency" TEXT NOT NULL DEFAULT 'EUR',
+  ADD COLUMN "budgetType" TEXT NOT NULL DEFAULT 'unknown',
+  ADD COLUMN "impliedHourlyRate" DECIMAL(10,2),
   ADD COLUMN "budgetMin" DECIMAL(12,2),
   ADD COLUMN "budgetMax" DECIMAL(12,2),
   ADD COLUMN "clientCountry" TEXT,
@@ -98,3 +100,36 @@ CREATE TABLE "CalibrationRun" (
 );
 CREATE INDEX "CalibrationRun_createdAt_idx" ON "CalibrationRun"("createdAt");
 CREATE INDEX "CalibrationRun_status_idx" ON "CalibrationRun"("status");
+
+CREATE TABLE "RadarSource" (
+  "id" TEXT NOT NULL,
+  "platform" TEXT NOT NULL,
+  "connector" TEXT NOT NULL DEFAULT 'manual',
+  "status" TEXT NOT NULL DEFAULT 'MANUAL',
+  "authorizationEvidence" TEXT,
+  "authorizationScope" TEXT,
+  "reviewedAt" TIMESTAMP(3),
+  "maxRequestsPerHour" INTEGER,
+  "enabled" BOOLEAN NOT NULL DEFAULT false,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "RadarSource_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX "RadarSource_platform_key" ON "RadarSource"("platform");
+CREATE INDEX "RadarSource_status_enabled_idx" ON "RadarSource"("status", "enabled");
+
+CREATE TABLE "ScoringProfile" (
+  "id" TEXT NOT NULL,
+  "version" TEXT NOT NULL,
+  "name" TEXT NOT NULL,
+  "weights" JSONB NOT NULL,
+  "rules" JSONB,
+  "prompt" TEXT,
+  "active" BOOLEAN NOT NULL DEFAULT false,
+  "approvedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "ScoringProfile_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX "ScoringProfile_version_key" ON "ScoringProfile"("version");
+CREATE INDEX "ScoringProfile_active_approvedAt_idx" ON "ScoringProfile"("active", "approvedAt");
