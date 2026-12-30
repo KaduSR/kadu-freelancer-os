@@ -3,6 +3,8 @@
 ## F0 — Auditoria e fundação
 - [x] ADR e arquitetura de integração.
 - [x] Primeira extensão Prisma e migration em branch (não aplicada em produção).
+- [x] CI: Prisma Client, frontend/backend build, browser tests, migration em PostgreSQL isolado e backend integration tests aprovados no run 52848143540.
+- [ ] Confirmar o novo CI run após as correções documentais.
 - [x] Política de fontes e contratos n8n.
 - [x] PRD 1.2 e política de outreach.
 - [x] Auditoria documental preliminar do CRM.
