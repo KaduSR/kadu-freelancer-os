@@ -1,130 +1,113 @@
 # Implantação full-stack na Hostinger
 
 **Compose versionada:** `deploy/docker-compose.yml`  
-**Imagem full-stack:** `ghcr.io/kadusr/kadu-freelancer-os:frontend-2fd9bbcde0ab0ef4234aa059c85277d6b9243f96`  
-**Domínio:** https://freelancer.kadudev.com
+**Domínio pretendido:** https://freelancer.kadudev.com  
+**Estado:** procedimento documentado; não representa autorização nem confirmação de deploy.
 
-## Estado verificado
+## Estado e limites
 
-- Traefik está em execução e publica 80/443.
-- O container atual do Kadu OS ainda é a imagem frontend-only antiga.
-- Hermes Agent está instalado separadamente, na rede `traefik-proxy`, sem portas públicas.
-- O Compose full-stack já está no repositório e inclui API Express, migração Prisma, PostgreSQL e MCP protegido.
-- A imagem full-stack foi publicada no GHCR.
-- O deploy automatizado nesta sessão foi bloqueado pela proteção de segurança da conexão Hostinger. Nenhuma alteração foi aplicada à VPS.
+O estado abaixo é histórico e deve ser revalidado antes de qualquer operação:
 
-## O que o Compose implanta
+- A última auditoria read-only registrada identificou o projeto Docker `kadu-freelancer-os` com apenas um container frontend estático Nginx.
+- A stack `kadudev-crm` é independente. Seu banco `kadu_crm` não é o banco do Kadu Freelancer OS e não deve ser reutilizado.
+- O Compose full-stack define PostgreSQL próprio (`kadu_freelancer`), volume próprio (`kadu-postgres-data`) e aplicação Node.js/Express com frontend, API, Prisma e MCP.
+- O startup da aplicação executa `prisma migrate deploy`. Portanto, aplicar o Compose em produção também pode alterar o schema do banco.
+- A migration da fundação Kadu Radar está versionada em `backend/prisma/migrations/20261230150000_kadu_radar_foundation`. Ela não deve ser aplicada ao banco `kadu_crm`.
+- O deploy automatizado é um workflow manual e protegido por confirmação. Sua existência não constitui aprovação para executá-lo.
 
-- `db`: PostgreSQL 17, rede privada `data`, volume persistente `kadu-postgres-data`, sem porta publicada.
-- `app`: frontend React + API Express + Prisma + MCP na porta interna 3000, conectado ao Traefik e à rede privada do banco.
-- Na inicialização, o container executa `prisma migrate deploy` antes de iniciar a API.
-- HTTPS é terminado no Traefik; o cookie de sessão está configurado como Secure.
+Nenhuma etapa deste documento autoriza acesso de escrita à VPS, alteração de DNS, deploy ou migration.
+
+## Imagem imutável
+
+O Compose deve referenciar uma imagem full-stack construída e publicada a partir de um commit validado. Não use tags mutáveis como `latest` em produção.
+
+Antes de aprovar deploy, confirme:
+
+1. SHA do commit que contém código, schema e migrations.
+2. Tag imutável publicada no GHCR para esse SHA.
+3. Digest da imagem publicada.
+4. Correspondência entre imagem e arquivos Compose.
+5. Resultado de CI para o mesmo commit.
+6. Resultado da cadeia de migrations em banco isolado/staging.
+7. Plano de backup, restore e rollback.
+
+A tag atualmente presente em `deploy/docker-compose.yml` é um identificador histórico. Não presuma que ela contém o merge atual da fundação Kadu Radar. Atualize a referência somente depois de publicar e validar uma imagem nova. Nenhuma imagem é construída ou publicada por este documento.
 
 ## Variáveis obrigatórias
 
-No Docker Manager do projeto Hostinger `kadu-freelancer-os`, configure todas estas variáveis:
+Configurar apenas no secret store/ambiente protegido do projeto Hostinger:
 
-| Chave | Para que serve |
+| Chave | Uso |
 |---|---|
-| `DB_PASSWORD` | Senha do usuário PostgreSQL. Use somente letras e números para evitar problemas de URL. |
-| `OWNER_SETUP_TOKEN` | Código de uso único para provisionar a primeira conta proprietária. |
-| `MCP_API_TOKEN` | Token Bearer de serviço para o MCP. |
+| `DB_PASSWORD` | Senha exclusiva do PostgreSQL do Kadu Freelancer OS |
+| `OWNER_SETUP_TOKEN` | Token de provisionamento inicial do proprietário |
+| `MCP_API_TOKEN` | Token Bearer dedicado ao MCP da aplicação |
 
-Gerar uma senha de banco no Linux/macOS:
+O workflow GitHub Actions também exige:
 
-```bash
-openssl rand -hex 32
-```
+| GitHub Secret | Uso |
+|---|---|
+| `HOSTINGER_API_KEY` | Autenticação do deploy no Hostinger |
+| `DB_PASSWORD` | Mesmo valor do ambiente de produção |
+| `OWNER_SETUP_TOKEN` | Token de provisionamento |
+| `MCP_API_TOKEN` | Token Bearer do MCP |
 
-No PowerShell:
+Os valores devem ser distintos, aleatórios e armazenados em secret manager. Nunca inclua valores em Git, Compose, logs, tickets, screenshots ou prompts.
 
-```powershell
-$bytes = New-Object byte[] 32
-$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$rng.GetBytes($bytes)
-[Convert]::ToHexString($bytes).ToLower()
-$rng.Dispose()
-```
+Depois do primeiro provisionamento, rotacione `OWNER_SETUP_TOKEN` para um valor inutilizável/novo conforme o fluxo de setup do código. Não o exponha em relatórios.
 
-Use valores diferentes para cada variável. Não grave esses valores no GitHub, em commits, arquivos Compose ou screenshots.
+## Procedimento recomendado — staging primeiro
 
-Hostinger aceita variáveis em linhas `KEY=value` no campo de ambiente do deploy: https://github.com/hostinger/deploy-on-vps.
+1. Criar um projeto Docker de staging separado, com nome, PostgreSQL, volume, credenciais, rede e subdomínio próprios.
+2. Não reutilizar `kadu-postgres-data`, `kadu_crm`, segredos de produção ou volumes existentes.
+3. Publicar imagem imutável a partir do commit candidato.
+4. Aplicar Compose de staging com variáveis exclusivas.
+5. Confirmar que a aplicação inicia, migrations terminam e health endpoint responde.
+6. Executar testes funcionais: setup/login, oportunidades, importação, Match Engine, propostas, notificações e MCP.
+7. Validar backup/restore em staging e rollback de aplicação.
+8. Registrar evidências e solicitar aprovação explícita para produção.
 
-## Procedimento de ativação
+Não criar ou ativar DNS de staging sem inventário prévio dos registros existentes e autorização.
 
-1. Abra hPanel → VPS → Docker Manager.
-2. Abra o projeto existente `kadu-freelancer-os`.
-3. Atualize o conteúdo Compose usando o arquivo `deploy/docker-compose.yml` deste repositório. Ele já aponta para a imagem full-stack versionada acima.
-4. Configure `DB_PASSWORD`, `OWNER_SETUP_TOKEN` e `MCP_API_TOKEN` no campo de variáveis de ambiente, cada um em sua própria linha.
-5. Aplique/atualize o projeto.
-6. Verifique que o serviço `db` fica healthy e que `app` inicia sem erro. A inicialização executará as migrations.
-7. Acesse `https://freelancer.kadudev.com/setup`.
-8. Informe o `OWNER_SETUP_TOKEN`, seu e-mail e uma senha com pelo menos 14 caracteres.
-9. Entre em `/login`.
+## Procedimento de produção — aprovação separada
 
-O setup aceita somente a primeira conta proprietária. Após o provisionamento, substitua o valor de `OWNER_SETUP_TOKEN` por outro valor aleatório no ambiente antes de uma futura recriação do container. Não o deixe documentado no repositório.
+Somente após staging validado, backup verificado e autorização explícita:
 
-## Alternativa: deploy manual via GitHub Actions
+1. Revalidar inventário Hostinger e alvo exato.
+2. Confirmar secrets no ambiente protegido sem revelar valores.
+3. Confirmar imagem imutável e digest aprovados.
+4. Confirmar que o Compose não usa recursos de outro projeto.
+5. Revisar o efeito de `prisma migrate deploy`.
+6. Definir janela, plano de rollback e responsável.
+7. Executar o workflow manual somente com aprovação explícita e revisão do input.
+8. Verificar `/healthz`, logs sanitizados e fluxos funcionais.
+9. Registrar a versão realmente implantada.
 
-O repositório também contém o workflow `.github/workflows/deploy-hostinger.yml`. Ele só executa quando:
+O workflow `.github/workflows/deploy-hostinger.yml` atualmente exige branch `main`, campo `confirm=DEPLOY` e secrets de deploy. A confirmação textual é um mecanismo técnico do workflow, não substitui aprovação humana, revisão de staging ou backup.
 
-- O workflow é iniciado na branch `main`.
-- O campo de confirmação recebe exatamente `DEPLOY`.
-- Os quatro GitHub Secrets abaixo existem.
+## Testes pós-deploy
 
-Configure em GitHub → Settings → Secrets and variables → Actions → New repository secret:
+- `/healthz` responde sem expor detalhes internos.
+- Login em janela anônima exige autenticação.
+- Setup aceita apenas o primeiro provisionamento.
+- Oportunidades e propostas persistem após reload.
+- CSV/JSON gera prévia, detecta duplicidades e persiste após confirmação.
+- Match Engine retorna score e evidências.
+- O fluxo de propostas exige aprovação e confirmação de envio manual.
+- Ferramentas MCP exigem token de serviço e não permitem envio de propostas.
+- Trilho A não oferece outreach.
+- Nenhum workflow externo é ativado implicitamente.
 
-- `HOSTINGER_API_KEY`: API key da Hostinger.
-- `DB_PASSWORD`: mesmo valor que será usado pelo PostgreSQL.
-- `OWNER_SETUP_TOKEN`: token de primeiro provisionamento.
-- `MCP_API_TOKEN`: token Bearer dedicado ao MCP.
+## Reversão
 
-Depois, abra Actions → Deploy Kadu Freelancer OS to Hostinger → Run workflow, selecione `main` e digite `DEPLOY`. O workflow aplica o Compose versionado e tenta validar `/healthz`.
+- Preservar projeto e volume PostgreSQL.
+- Não apagar volumes para resolver erro de aplicação.
+- Preferir rollback da imagem mantendo a migration compatível.
+- Se a migration for incompatível com rollback de aplicação, bloquear reversão automática e executar plano de recuperação específico.
+- Não executar restore em produção sem aprovação explícita e plano de preservação dos dados posteriores ao backup.
 
-Não executar o workflow antes de todos os quatro segredos estarem configurados. O job é serializado para evitar deploys concorrentes.
+## Hermes Agent
 
-## Teste funcional após o deploy
+A integração do Hermes com o Kadu Freelancer OS é independente do Hostinger MCP. Após a aplicação full-stack e configuração segura do token MCP, o Hermes pode conectar-se somente pelo endpoint interno da aplicação, conforme `docs/access-and-hermes.md`.
 
-- Abrir `/login` em uma janela anônima; a página inicial protegida deve redirecionar para o login.
-- Entrar com a conta proprietária.
-- Abrir Central de Fontes.
-- Importar um CSV de teste, gerar prévia e confirmar.
-- Verificar que a oportunidade aparece em Oportunidades e no histórico de importações.
-- Clicar em “Analisar” e verificar o Match Score.
-- Reiniciar a página e confirmar que os dados persistiram.
-
-Um exemplo CSV pode ser copiado de [opportunity-import-format.md](./opportunity-import-format.md).
-
-## Ativação do Hermes Agent
-
-O Hermes está instalado, mas a autenticação do modelo e a conexão MCP ainda exigem configuração no próprio container. Não há chave de provedor de IA fornecida nesta entrega.
-
-Depois que o app estiver saudável:
-
-1. Entrar na VPS via SSH.
-2. Executar `docker exec -it hermes-agent-hermes-1 hermes setup` e autenticar um provedor/modelo.
-3. Acrescentar o mesmo `MCP_API_TOKEN` usado pelo app em `/opt/data/.env` do Hermes.
-4. Configurar `/opt/data/config.yaml`:
-
-```yaml
-mcp_servers:
-  kadu_freelancer:
-    url: "http://app:3000/mcp"
-    headers:
-      Authorization: "Bearer ${MCP_API_TOKEN}"
-    timeout: 180
-    connect_timeout: 30
-```
-
-5. Validar no Hermes a descoberta das seis ferramentas MCP e executar leitura + análise de oportunidade.
-
-Hermes não recebe acesso direto ao PostgreSQL, não recebe credenciais OAuth dos marketplaces e não envia propostas ou mensagens. A aprovação e o envio continuam manuais.
-
-## Segurança e reversão
-
-- Não publicar portas do PostgreSQL ou do Hermes.
-- Não substituir o volume `kadu-postgres-data` em atualizações.
-- Fazer backup do PostgreSQL antes de alterações de schema futuras.
-- Não apagar o projeto ou volume Docker para corrigir um container.
-- Se a atualização falhar, consultar logs do projeto no Docker Manager antes de tentar novo deploy.
-- A VPS continuará na imagem frontend antiga até o procedimento de ativação ser executado.
+Não publicar PostgreSQL ou endpoint MCP na internet. Não entregar ao Hermes acesso SQL direto. As ferramentas disponíveis devem seguir allowlist e privilégios mínimos.
