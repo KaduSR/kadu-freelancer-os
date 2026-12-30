@@ -198,3 +198,28 @@ Nenhuma migration, query de dados pessoais, alteração de schema, deploy, alter
 3. Fechar modelo de originChannel e suppression com base nos dados reais.
 4. Atualizar Prisma e migration somente após aprovação do audit.
 5. Implementar endpoints de Trilho A/F1 antes de qualquer outreach de F5.
+
+
+## 13. Complemento de auditoria Hostinger VPS — 30/12/2026
+
+Após autorização expressa do proprietário para uso da integração Hostinger, foram executadas consultas read-only à VPS:
+
+- VPS identificada: `srv1767777.hstgr.cloud`, ID interno Hostinger `1767777`, estado `running`, plano KVM 2, Ubuntu 24.04 com Docker e Traefik.
+- Projeto Docker `kadu-freelancer-os`: container `kadu-freelancer-os-freelancer-web-1`, imagem `ghcr.io/kadusr/kadu-freelancer-os:frontend-1be62d1055a152a1e69920f35570dd0864dcfa79`, estado healthy. Nenhum serviço PostgreSQL aparece no inventário deste projeto.
+- Projeto Docker `kadudev-crm`: container `kadudev-crm-app-1` (healthy) e `kadudev-crm-db-1` (healthy), imagem `postgres:17-alpine`, porta interna 5432.
+- Projeto Docker `kadudev-n8n`: container `kadudev-n8n-postgres-1` (healthy), imagem `postgres:18`, porta interna 5432, além dos containers n8n e runner.
+- Os projetos `kadudev-crm` e `kadudev-n8n` foram identificados como bancos candidatos, mas não há evidência suficiente de que qualquer um deles seja o banco usado pelo serviço `kadu-freelancer-os`.
+- A consulta de detalhes do projeto Docker via `vps_docker_get` não retornou conteúdo utilizável nesta sessão. O inventário de containers não expõe variáveis de ambiente nem a URL de conexão.
+- A integração Hostinger disponível não oferece execução de shell/SQL em VPS Linux genérica. A operação `hosting_shell_run` é exclusiva de contas Shared/Cloud hosting e não se aplica à VPS Docker identificada.
+
+**Resultado:** infraestrutura identificada; banco de dados da aplicação ainda não vinculado com evidência técnica. Não executar SQL em `kadudev-crm-db-1` ou `kadudev-n8n-postgres-1` por suposição.
+
+### Limite operacional atual
+
+Para concluir a inspeção de schema e migration history, é necessário um canal de leitura ao PostgreSQL correto. Pode ser:
+1. Acesso SSH já autorizado à VPS, com chave privada mantida fora do chat, para executar comandos read-only e obter apenas metadados minimizados; ou
+2. Credencial PostgreSQL temporária read-only, restrita ao banco/schema correto e entregue por mecanismo seguro; ou
+3. Dump de schema sem dados, incluindo migration history.
+
+Não foi habilitado SSH, adicionada chave, alterada regra de firewall, criado túnel, reiniciado container, lido arquivo `.env` ou executado comando dentro dos containers. Nenhuma senha, token ou connection string foi exibida ou coletada.
+
