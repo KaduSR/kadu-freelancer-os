@@ -270,9 +270,9 @@ Não foram encontradas no banco consultado as estruturas documentadas/propostas 
 
 ### 14.6 Conclusão desta etapa
 
-- **Concluído:** inventário de schema de kadu_crm, quatro migrations aplicadas reportadas, contagens reais das seis tabelas comerciais e verificações minimizadas de divergência/duplicidade.
+- **Concluído somente para a instância kadudev-crm:** inventário de schema de kadu_crm, quatro migrations aplicadas reportadas, contagens reais das seis tabelas comerciais e verificações minimizadas de divergência/duplicidade. Esses resultados não representam o banco de produção do Kadu Freelancer OS.
 - **Sem achados de dados nessas seis tabelas:** estão vazias; não há dados comerciais atuais a migrar nelas, segundo as contagens fornecidas.
-- **Pendente:** provar que kadu_crm é o banco da aplicação Kadu Freelancer OS; reconciliar a migration history real com os arquivos/commit da branch e a imagem implantada; confirmar backup/restauração; revisar schema Prisma e código em execução.
+- **Pendente para o Kadu Freelancer OS:** confirmar/criar o ambiente full-stack previsto, auditar o banco kadu_freelancer quando existir, reconciliar migrations com o artefato implantado e confirmar backup/restauração. kadu_crm pertence ao projeto separado kadudev-crm.
 - **Não autorizado/executado:** nenhuma migration, alteração de schema, escrita de dados, deploy, restart, alteração de DNS ou ativação de workflow.
 
 ### 14.7 Próximas ações recomendadas
@@ -282,3 +282,53 @@ Não foram encontradas no banco consultado as estruturas documentadas/propostas 
 3. Confirmar backup recente e procedimento de restore sem executar restauração em produção.
 4. Atualizar o Prisma/schema e preparar migrations somente depois da reconciliação e de um staging validado.
 5. Manter F5/outreach desativado até implementar e testar isolamento de trilhos, supressão global, audit log, idempotência, kill switch e revisão legal.
+
+## 15. Correção de vínculo de banco e estado real do deploy — 30/12/2026
+
+Esta seção corrige a interpretação inicial das evidências da seção 14. O banco kadu_crm não deve ser tratado como o banco de produção do Kadu Freelancer OS.
+
+### 15.1 O que está rodando na VPS
+
+Consulta read-only atualizada à Hostinger:
+- Projeto Docker kadu-freelancer-os: estado running(1), contendo apenas kadu-freelancer-os-freelancer-web-1.
+- Imagem em execução: ghcr.io/kadusr/kadu-freelancer-os:frontend-1be62d1055a152a1e69920f35570dd0864dcfa79.
+- Container saudável, expondo a porta interna 80; o comando/stack corresponde a Nginx estático.
+- Nenhum container app ou db está listado nesse projeto Docker.
+- Projeto Docker separado kadudev-crm: contém kadudev-crm-app-1 e kadudev-crm-db-1, ambos healthy. O app conecta ao host Docker db, banco kadu_crm.
+
+### 15.2 Arquitetura full-stack versionada no repositório
+
+A branch feature/kadu-radar-foundation contém deploy/docker-compose.yml com arquitetura diferente da que está rodando:
+- Serviço db: PostgreSQL 17, POSTGRES_DB=kadu_freelancer, usuário kadu, volume persistente kadu-postgres-data, rede interna data, sem porta publicada.
+- Serviço app: imagem ghcr.io/kadusr/kadu-freelancer-os:frontend-2fd9bbcde0ab0ef4234aa059c85277d6b9243f96, porta interna 3000, nas redes traefik-proxy e data.
+- A DATABASE_URL do serviço app aponta para db:5432/kadu_freelancer, não para kadudev-crm-db-1 ou kadu_crm.
+- A imagem usa runtime Node.js que serve React, API Express, Prisma e MCP na mesma origem. O comando de inicialização executa prisma migrate deploy antes de iniciar o servidor.
+- O Compose exige DB_PASSWORD, OWNER_SETUP_TOKEN e MCP_API_TOKEN.
+
+O README e docs/deploy-hostinger.md informam que a imagem full-stack foi publicada, mas que o domínio ainda atendia o frontend antigo e que o deploy aguardava os três segredos. A consulta Hostinger atual confirma a divergência de imagem e que apenas o serviço web está executando.
+
+### 15.3 Reclassificação dos resultados do banco anterior
+
+As quatro migrations reportadas (init, opportunity_imports, proposal_human_approval, kadudev_prospects) e as contagens zero pertencem ao banco kadu_crm utilizado pelo projeto separado kadudev-crm. Elas não demonstram a migration history, os dados ou o schema de kadu_freelancer.
+
+Como o projeto Docker kadu-freelancer-os ainda não tem serviços app e db em execução, não há nesse projeto um container PostgreSQL ativo para auditar neste momento. Não inferir que o banco do CRM seja compartilhado, nem apontar a migration do Radar para kadu_crm.
+
+### 15.4 CI da branch
+
+O workflow de validação da PR #10 foi encontrado em execução. Na consulta dos jobs:
+- concluídos com sucesso: instalação frontend, build frontend, testes de navegador, instalação backend, geração Prisma Client, migrations em banco isolado de CI e build backend;
+- em andamento: testes de integração do backend;
+- não foi observado resultado final do workflow nesta consulta.
+
+A aplicação de migrations citada aqui ocorreu no banco isolado do CI, não na VPS nem no banco kadu_crm.
+
+### 15.5 Implicações e próximos passos
+
+1. Não executar a migration 20261230150000_kadu_radar_foundation em kadu_crm.
+2. Antes de ativar o Compose full-stack, confirmar os três segredos no Docker Manager/secret store, a estratégia de primeiro provisionamento e o backup/rollback. Não compartilhar os valores no chat.
+3. O deploy do workflow exige ainda HOSTINGER_API_KEY no GitHub Actions e só pode ocorrer na branch main com confirmação DEPLOY. A PR #10 permanece Draft; portanto, não iniciar esse workflow nem trocar o Compose em produção nesta etapa.
+4. Validar em ambiente isolado/staging a sequência completa das migrations existentes mais kadu_radar_foundation, usando o banco kadu_freelancer e o mesmo artefato que será implantado.
+5. Depois de staging e aprovação explícita de deploy, implantar a arquitetura full-stack e então auditar o banco correto. A inicialização automática executará prisma migrate deploy; esse efeito deve ser tratado como alteração de schema de produção.
+6. Manter o projeto atual sem alterações até a validação e autorização explícita.
+
+**Estado atualizado:** banco kadu_crm inspecionado somente como instância separada de CRM; Kadu Freelancer OS full-stack ainda não implantado no projeto Docker da VPS; nenhuma evidência de banco de produção kadu_freelancer ativo; F0 continua aberto para deploy controlado e auditoria do ambiente correto. Nenhuma mudança foi feita na VPS.
