@@ -1,64 +1,110 @@
 # Kadu Radar — roadmap e critérios de aceite PRD 1.2
 
+Atualizado em: 30/12/2026  
+Branch de referência: main
+
+## Legenda de estado
+
+- **Concluído no repositório:** documentação, código ou testes estão versionados.
+- **Preparado no schema:** entidades/campos existem no Prisma e migration, mas não implicam serviço, endpoint ou interface funcional.
+- **Pendente de implementação:** ainda faltam fluxos de aplicação e critérios de aceite.
+- **Pendente de operação:** exige ambiente, credenciais, staging, validação ou autorização externa.
+- **Bloqueado por aprovação:** não executar até aprovação expressa do proprietário.
+
 ## F0 — Auditoria e fundação
-- [x] ADR e arquitetura de integração.
-- [x] Primeira extensão Prisma e migration em branch (não aplicada em produção).
-- [x] CI: Prisma Client, frontend/backend build, browser tests, migration em PostgreSQL isolado e backend integration tests aprovados no run 52848143540.
-- [ ] Confirmar o novo CI run após as correções documentais.
-- [x] Política de fontes e contratos n8n.
-- [x] PRD 1.2 e política de outreach.
-- [x] Auditoria documental preliminar do CRM.
-- [x] Inventário read-only do projeto Docker e identificação da imagem frontend atualmente em execução.
-- [x] Inspecionar o banco separado `kadu_crm` para distinguir a instância `kadudev-crm` (não é evidência do banco Kadu Freelancer OS).
-- [x] Reconciliar o Compose full-stack versionado: banco próprio `kadu_freelancer`, imagem app `frontend-2fd9...` e três variáveis obrigatórias.
-- [ ] Preparar e aprovar o deploy full-stack; atualmente o projeto VPS tem somente o container Nginx antigo.
-- [ ] Auditar schema e migration history do banco `kadu_freelancer` após sua criação em ambiente controlado.
-- [ ] Validar sequência completa de migrations em staging e confirmar backup/rollback.
-- [ ] Validar Prisma, build e migration em staging.
-- [ ] Aprovar modelo definitivo de originChannel/suppression.
+
+- [x] ADR e arquitetura de integração ao Kadu Freelancer OS.
+- [x] PRD 1.2, política de fontes, política de outreach e contratos n8n versionados.
+- [x] Primeira extensão do schema Prisma e migration SQL versionadas.
+- [x] CI configurado para frontend, Playwright, Prisma Client, migrations em PostgreSQL isolado, build backend e testes de integração.
+- [x] Auditoria documental e inventário operacional read-only registrados.
+- [x] Distinção documentada entre o PostgreSQL separado do KaduDev CRM (`kadu_crm`) e o banco previsto para o Kadu Freelancer OS (`kadu_freelancer`).
+- [x] Compose full-stack versionado com PostgreSQL próprio e volume dedicado.
+- [ ] Confirmar status dos workflows CI após o merge do PR #10 na branch main.
+- [ ] Criar/validar staging isolado com imagem imutável vinculada ao commit.
+- [ ] Validar a cadeia completa de migrations em staging, incluindo backup e procedimento de restore.
+- [ ] Auditar schema e histórico de migrations do banco correto do Kadu Freelancer OS após criação em ambiente controlado.
+- [ ] Confirmar compatibilidade entre o Compose e a imagem full-stack que será validada.
+- [ ] Aprovar plano operacional e janela para eventual primeiro deploy full-stack.
+
+**Limite:** o merge do PR #10 concluiu a fundação documental/schema no GitHub. Não prova deploy, criação do banco `kadu_freelancer`, execução das migrations na VPS ou ativação do Radar em produção.
 
 ## F1 — Trilho A / Radar manual assistido
-- [ ] UI integrada à Opportunity.
-- [ ] Scoring explicável/versionado.
-- [ ] Histórico de score e transições realmente gravado.
-- [ ] Decisões humanas e filtros.
-- [ ] Digest opt-in.
-- [ ] Nenhum envio automático.
+
+- [ ] Integrar campos de scoring e metadados do Radar à UI de Opportunity.
+- [ ] Implementar scoring explicável com perfil versionado e regra de aprovação.
+- [ ] Gravar `OpportunityScoreHistory` ao avaliar/reavaliar uma oportunidade.
+- [ ] Gravar `OpportunityStatusHistory` em cada transição válida, incluindo ator e motivo.
+- [ ] Implementar filtros por score, confiança, risco, orçamento e status.
+- [ ] Criar decisões humanas explícitas e persistentes.
+- [ ] Implementar digest opt-in sem executar ações em marketplaces.
+- [ ] Criar testes de regressão que demonstrem que o Trilho A nunca envia mensagens/propostas.
+- [ ] Manter o envio de propostas manual, no site/plataforma de origem.
 
 ## F2 — Fontes autorizadas
-- [ ] Selecionar fonte com autorização documentada.
-- [ ] Conector isolado, rate limit, timeout, retry e contrato.
-- [ ] SourceSyncRun visível.
-- [ ] Idempotência e proteção de decisão humana testadas.
+
+- [ ] Implementar gestão de `RadarSource` com evidência, escopo, responsável, data de revisão e estado.
+- [ ] Somente fonte em estado autorizado pode ser ativada.
+- [ ] Implementar execução de conector isolada com timeout, rate limit, retry com backoff e pausa em 401/403/429.
+- [ ] Registrar cada execução em `SourceSyncRun`, incluindo contagens, falhas e custo estimado.
+- [ ] Implementar normalização, proveniência, deduplicação e idempotência.
+- [ ] Proteger decisões humanas contra sobrescrita durante sincronização.
+- [ ] Expor histórico/estado de sincronização na UI.
+- [ ] Testar repetição, concorrência, falhas parciais e retomada.
 
 ## F3 — Comercial e financeiro
-- [ ] Project ligado a Opportunity/Company.
-- [ ] Invoice com pagamentos parciais.
-- [ ] Dashboard contratado/faturado/recebido bruto/líquido.
-- [ ] Conversão EUR documentada.
+
+- [ ] Implementar serviços e APIs para `Project`, `Invoice` e `Payment`.
+- [ ] Vincular projeto a oportunidade e/ou empresa sem duplicar o CRM.
+- [ ] Suportar pagamentos parciais e validar soma de pagamentos versus saldo da fatura.
+- [ ] Definir transições de estado e regras de cancelamento/estorno.
+- [ ] Implementar dashboard: contratado, faturado, recebido bruto, taxas e líquido.
+- [ ] Documentar conversão EUR/BRL com fonte e timestamp; não reescrever valores históricos.
+- [ ] Cobrir arredondamento monetário, moedas e integridade referencial nos testes.
 
 ## F4 — Calibração e otimização do Trilho A
-- [ ] Dataset e avaliação offline.
-- [ ] Aprovação humana para novo scorer.
-- [ ] Custo por lead/ganho.
-- [ ] Monitor de pace.
-- [ ] Nenhum envio autônomo do Trilho B.
+
+- [ ] Implementar execução de calibração em dataset offline.
+- [ ] Persistir em `CalibrationRun` versão, amostra, métricas e proposta de alteração.
+- [ ] Exigir aprovação humana para ativar nova versão de scoring.
+- [ ] Comparar versões sem alterar retrospectivamente scores históricos.
+- [ ] Medir custo por oportunidade qualificada/ganha e precisão do scorer.
+- [ ] Implementar monitor de progresso da meta com base somente em pagamentos recebidos.
+- [ ] Não habilitar outreach autônomo do Trilho B.
 
 ## F5 — Expansão Trilho B
-- [ ] Fontes externas e inbound com termos/licenças revisados.
-- [ ] Audit DNS/provedor de kadudev.com; plano de rollback.
-- [ ] Revisão jurídica por jurisdição.
-- [ ] Suppression global e auditoria implementadas.
-- [ ] WF-08/WF-09 em dry-run.
-- [ ] Kill switch, cap e idempotência testados.
-- [ ] Piloto live aprovado explicitamente pelo proprietário.
-- [ ] Monitoramento de bounce, opt-out e reclamações.
 
-## Critérios globais
-- Build e Prisma validate sem erro.
-- Migration validada em staging e backup/restauração.
-- Testes de concorrência, idempotência, trilho e suppression.
-- Nenhum segredo em Git/logs.
-- Trilho A nunca envia.
-- Trilho B só opera após F5 e gates.
-- Deploy de produção exige aprovação explícita.
+- [ ] Aprovar catálogo de fontes com termos/licenças e finalidade documentados.
+- [ ] Auditar DNS/provedor de `kadudev.com` e preparar rollback.
+- [ ] Revisar requisitos legais por jurisdição e categoria de destinatário.
+- [ ] Definir e implementar origem imutável no domínio e APIs.
+- [ ] Implementar suppression global transacional por identidade normalizada.
+- [ ] Implementar audit log de tentativas/eventos de outreach.
+- [ ] Implementar elegibilidade jurídica e proveniência; falhas devem bloquear (fail closed).
+- [ ] Implementar kill switch e caps globais/por mailbox no backend.
+- [ ] Implementar idempotência e replay protection de eventos/webhooks.
+- [ ] Validar WF-08/WF-09 em dry-run sem chamada ao provedor.
+- [ ] Realizar piloto live somente após gates completos e aprovação explícita do proprietário.
+- [ ] Monitorar bounce, opt-out, reclamações e incidentes; pausar automaticamente ao exceder limites aprovados.
+
+## Critérios globais de aceite
+
+1. Build frontend e backend passam.
+2. `prisma validate` e `prisma generate` passam.
+3. Sequência completa de migrations passa em banco isolado e em staging.
+4. Backup e restore são testados antes de migration de produção.
+5. Testes de idempotência, concorrência, proveniência, trilhos e suppression passam.
+6. Nenhum segredo aparece em Git, logs ou documentação.
+7. Trilho A nunca envia proposta/mensagem pelo Radar.
+8. Trilho B permanece desabilitado até F5 e todos os gates.
+9. Toda alteração de estado/decisão relevante tem trilha de auditoria.
+10. Deploy de produção exige aprovação explícita e validação do artefato imutável.
+
+## Estado atual conhecido
+
+- PR #10 foi mesclado em `main` em 30/12/2026.
+- Schema e migration da fundação Radar estão versionados.
+- A presença de modelos Prisma não significa que os fluxos de negócio estejam implementados.
+- Na última auditoria operacional documentada, o projeto Docker do Kadu Freelancer OS possuía somente o container frontend Nginx antigo; o projeto `kadudev-crm` e seu banco `kadu_crm` eram separados.
+- A imagem full-stack referenciada no Compose precisa ser reconciliada com o commit validado mais recente antes de qualquer deploy.
+- Nenhuma migration, mudança de DNS ou deploy de produção é autorizado por este roadmap.
