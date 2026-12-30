@@ -6,9 +6,12 @@
 - [x] Política de fontes e contratos n8n.
 - [x] PRD 1.2 e política de outreach.
 - [x] Auditoria documental preliminar do CRM.
-- [x] Inventário read-only autorizado do banco `kadu_crm` e coleta do schema real.
-- [x] Inspecionar a migration history aplicada no `kadu_crm` (quatro migrations reportadas, sem reversão).
-- [ ] Confirmar se `kadu_crm` é a fonte de dados oficial do Kadu Freelancer OS e reconciliar schema/migrations com o artefato efetivamente implantado.
+- [x] Inventário read-only do projeto Docker e identificação da imagem frontend atualmente em execução.
+- [x] Inspecionar o banco separado `kadu_crm` para distinguir a instância `kadudev-crm` (não é evidência do banco Kadu Freelancer OS).
+- [x] Reconciliar o Compose full-stack versionado: banco próprio `kadu_freelancer`, imagem app `frontend-2fd9...` e três variáveis obrigatórias.
+- [ ] Preparar e aprovar o deploy full-stack; atualmente o projeto VPS tem somente o container Nginx antigo.
+- [ ] Auditar schema e migration history do banco `kadu_freelancer` após sua criação em ambiente controlado.
+- [ ] Validar sequência completa de migrations em staging e confirmar backup/rollback.
 - [ ] Validar Prisma, build e migration em staging.
 - [ ] Aprovar modelo definitivo de originChannel/suppression.
 
