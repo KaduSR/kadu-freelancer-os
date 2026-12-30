@@ -164,18 +164,37 @@ O middleware atual protege rotas n8n com token Bearer e rate limit, mas o futuro
 
 Webhooks devem validar assinatura, timestamp, replay window e idempotency key. Kill switch deve existir no backend e ser independente do estado do workflow. Falhas são fail-closed.
 
-## 11. Estado da auditoria
+## 11. Resultado da tentativa de auditoria operacional — 30/12/2026
 
-Conclusões são preliminares e baseadas no código versionado. Não foram confirmados:
-- dados e constraints reais do PostgreSQL de produção;
-- DNS e provedor de e-mail de kadudev.com;
-- existência de tabelas fora do schema Prisma analisado;
-- secrets e configuração runtime da Hostinger;
-- estado real de deploy e migration history.
+Foram realizadas apenas consultas de inventário, sem escrita:
+
+- A integração Supabase retornou três projetos: `CoinKids`, `NexusCRM` e `kadudev`.
+- Os três projetos retornaram status `INACTIVE`; nenhum estava disponível para consultas de schema ou migration history.
+- A listagem de websites Hostinger filtrada por `kadudev.com` e `crm.kadudev.com` retornou zero resultados.
+- A API Hostinger consultada lista websites de hosting compartilhado/CloudLinux/Builder/Horizons; esse resultado não comprova ausência de VPS, Docker ou banco PostgreSQL em VPS.
+- Não foi localizada, pelas integrações disponíveis nesta sessão, uma conexão autorizada e ativa ao PostgreSQL do Kadu Freelancer OS.
+
+**Classificação:** bloqueado por falta de acesso operacional confirmado. Não confundir este resultado com auditoria de banco concluída.
+
+### Evidências não obtidas
+- Schema real e constraints do PostgreSQL de produção/staging.
+- Migration history aplicada no banco.
+- Contagens, duplicidades e divergências de dados.
+- Backup recente e teste de restore.
+- Secrets/runtime da VPS e correspondência entre aplicação e banco.
+
+### Próximo requisito para concluir F0
+Disponibilizar um canal read-only para o PostgreSQL que atende o Kadu Freelancer OS, preferencialmente uma credencial temporária de leitura restrita ao schema necessário ou um dump de schema sem dados pessoais. Alternativamente, fornecer acesso autorizado à VPS para identificar o serviço/container e executar consultas estritamente read-only. Não compartilhar senha, token ou connection string em texto no chat.
+
+## 12. Estado da auditoria
+
+Conclusões de código/documentação permanecem preliminares e baseadas no repositório versionado. A auditoria operacional foi tentada, mas ficou bloqueada por indisponibilidade dos projetos Supabase e ausência de conexão identificada ao PostgreSQL da VPS.
+
+Nenhuma migration, query de dados pessoais, alteração de schema, deploy, alteração DNS ou ativação de workflow foi executada.
 
 ### Próximos passos
-1. Executar inventário read-only de staging/produção autorizado.
+1. Disponibilizar acesso read-only autorizado ao banco de staging/produção.
 2. Comparar migration history e schema real.
-3. Fechar modelo de originChannel e suppression.
+3. Fechar modelo de originChannel e suppression com base nos dados reais.
 4. Atualizar Prisma e migration somente após aprovação do audit.
 5. Implementar endpoints de Trilho A/F1 antes de qualquer outreach de F5.
