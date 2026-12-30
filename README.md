@@ -10,6 +10,19 @@ Workspace pessoal para prospecção, análise e gestão de oportunidades freelan
 - Proxy/TLS: Traefik + Let's Encrypt
 - Agente: Hermes Agent oficial via MCP Streamable HTTP
 
+## Kadu Radar — fundação
+
+O Radar é um módulo de inteligência de prospecção integrado ao Kadu Freelancer OS. Reutiliza Opportunity, Proposal e Company; adiciona histórico de scoring/decisões, governança de fontes, projetos, faturas e pagamentos.
+
+Documentação:
+- [Arquitetura](docs/kadu-radar/architecture.md)
+- [ADR de integração](docs/kadu-radar/adr-001-domain-and-integration.md)
+- [Política de fontes](docs/kadu-radar/source-policy.md)
+- [Contratos n8n](docs/kadu-radar/n8n-workflows.md)
+- [Roadmap e aceite](docs/kadu-radar/roadmap-and-acceptance.md)
+
+A migration Prisma está preparada, mas ainda não foi aplicada em produção. Não ativar conectores externos sem autorização documentada e não habilitar workflows agendados antes da implementação/validação dos endpoints Radar v1.
+
 ## Estado do projeto
 
 **Código full-stack e imagem Docker compilados.** O domínio ainda serve o container de frontend anterior, pois o stack PostgreSQL/API exige três segredos adicionados ao ambiente do projeto Hostinger antes do redeploy.
