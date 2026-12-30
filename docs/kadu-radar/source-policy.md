@@ -1,24 +1,21 @@
 # Kadu Radar — política de fontes e conectores
 
 ## Princípio
-Disponibilidade técnica de scraper/API não equivale a autorização. Cada fonte exige método aprovado, escopo, limites e revisão dos termos. Padrão inicial: manual/importação.
+Disponibilidade técnica de scraper/API não equivale a autorização. Cada fonte exige método, licença/termos, escopo e limites aprovados. Falha de autorização implica manual/importação.
 
-## Matriz de ativação
-| Fonte | Estado inicial | Método da fundação | Gate para automação |
-|---|---|---|---|
-| Workana | Manual | Cadastro/importação legítima | Autorização escrita para método/campos ou API aprovada |
-| 99Freelas | Manual | Cadastro/importação legítima | Confirmação formal dos termos aplicáveis |
-| Upwork | Pendente | Manual; API em escopos aprovados | OAuth e aprovação oficial |
-| Freelancer.com | Manual | Manual/importação | Permissão expressa documentada |
-| Malt | Manual | Manual/importação | API/parceria ou autorização documentada |
+## Trilho A — plataformas
+Workana, 99Freelas, Upwork, Freelancer.com e Malt. Manter cadastro manual/importação ou API oficial com escopo aprovado. Não fazer scraping autenticado, usar cookies, contornar CAPTCHA, rate limits ou controles. Nunca enviar proposta/mensagem automaticamente.
 
-Não reutilizar cookies, credenciais de browser ou tokens pessoais copiados. Não disfarçar user-agent, contornar CAPTCHA, rate limits, paywalls ou mecanismos de acesso.
+## Trilho B — fontes externas (F5)
+Candidatas: RemoteOK, Remotive, We Work Remotely, Hacker News, Reddit API, Wellfound, LaraJobs, Python Job Board, Product Hunt, Serper/Google Maps API, Crunchbase/Dealroom e diretórios setoriais via Apify. Cada fonte requer validação de termos, licença, privacidade e finalidade. Product Hunt é sinal de descoberta, não autorização de contato. LinkedIn scraping fica excluído.
 
-## Contrato de conector
-Cada conector deve implementar sourceId, connectorVersion, capabilities, healthCheck, fetchPage(cursor, since, limit), normalize(raw), rate-limit state e redaction de dados sensíveis. Aplicar timeout, retry com backoff e pausa em 401/403/429. Registrar SourceSyncRun.
+Inbound: formulário kadudev.com, newsletter/conteúdo com captura consentida e contatos iniciados pelo interessado.
 
 ## Estados
-MANUAL, PENDING_REVIEW, AUTHORIZED, ACTIVE, PAUSED, BLOCKED, ERROR. Só AUTHORIZED pode avançar para ACTIVE. Guardar evidência, responsável, data de revisão e escopo.
+MANUAL, PENDING_REVIEW, AUTHORIZED, ACTIVE, PAUSED, BLOCKED, ERROR. Só AUTHORIZED pode ativar. Guardar evidência, responsável, escopo e revisão.
 
-## Importação
-CSV/JSON existente é o fallback inicial. Validar origem, URL, título e descrição; apresentar prévia; detectar duplicidade; exigir confirmação. Coletar somente dados necessários à triagem.
+## Contrato do conector
+sourceId, connectorVersion, capabilities, healthCheck, fetchPage(cursor, since, limit), normalize(raw), rate-limit state, redaction, timeout, retry com backoff, pausa em 401/403/429 e SourceSyncRun.
+
+## Proveniência
+Toda oportunidade deve guardar originChannel e source original. PLATFORM não pode virar DIRECT/INBOUND por atualização automática. Não utilizar um contato de plataforma como lead B2B.
