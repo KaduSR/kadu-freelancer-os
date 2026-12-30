@@ -20,6 +20,9 @@ Documentação:
 - [Política de fontes](docs/kadu-radar/source-policy.md)
 - [Contratos n8n](docs/kadu-radar/n8n-workflows.md)
 - [Roadmap e aceite](docs/kadu-radar/roadmap-and-acceptance.md)
+- [PRD 1.2 — dois trilhos e outreach F5](docs/kadu-radar/prd-1.2.md)
+- [Política de outreach do Trilho B](docs/kadu-radar/outreach-policy.md)
+- [Auditoria preliminar do CRM — F0](docs/kadu-radar/crm-audit.md)
 
 A migration Prisma está preparada, mas ainda não foi aplicada em produção. Não ativar conectores externos sem autorização documentada e não habilitar workflows agendados antes da implementação/validação dos endpoints Radar v1.
 
