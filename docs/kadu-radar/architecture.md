@@ -1,66 +1,54 @@
 # Kadu Radar — arquitetura de fundação
 
-Versão: 1.0.0 | Estado: Foundation | Produto hospedeiro: Kadu Freelancer OS
-Meta: €15.000 brutos recebidos até 20/08/2027.
+Versão: 1.2 | Produto hospedeiro: Kadu Freelancer OS  
+Meta: €15.000 brutos efetivamente recebidos até 20/08/2027.
 
 ## Objetivo
-Adicionar inteligência de prospecção freelance ao Kadu Freelancer OS sem criar outro CRM. O Radar identifica oportunidades por meios permitidos, normaliza dados, calcula aderência explicável, registra decisões humanas e acompanha propostas, projetos, faturas e recebimentos.
+Módulo de inteligência de prospecção e operação comercial integrado ao Kadu Freelancer OS, sem CRM paralelo.
 
-## Stack existente a preservar
-- Frontend: React 19 + TypeScript + Vite.
-- API: Node.js + Express.
-- ORM: Prisma.
-- Banco: PostgreSQL.
-- Proxy/TLS: Traefik.
-- Orquestração: n8n existente.
-- Agente: Hermes via MCP privado.
-- Repositório: KaduSR/kadu-freelancer-os.
+## Stack existente
+- React 19 + TypeScript + Vite.
+- Node.js + Express.
+- Prisma + PostgreSQL.
+- Traefik + TLS.
+- n8n para orquestração.
+- Hermes via MCP privado.
 - Workspace: freelancer.kadudev.com.
 
-O Kadu OS já possui Opportunity, Proposal, Company, Contact, Prospect, ProspectActivity, ImportBatch, Notification e AgentEvent. A fundação estende essas entidades.
+## Domínios canônicos
+- Opportunity: oportunidades freelance do Trilho A.
+- Proposal: proposta de plataforma, revisão e confirmação de envio manual.
+- Prospect: lead B2B do Trilho B.
+- Company e Contact: empresa e contato.
+- ProspectActivity: histórico operacional de interações.
+- Project, Invoice e Payment: execução comercial e recebimentos.
 
-## Contextos de domínio
-1. Opportunity Intelligence: entrada, normalização, deduplicação, classificação e histórico de score.
-2. Source Management: método, autorização, limites, última sincronização e falhas por fonte.
-3. Human Review: aprovar, descartar e adiar são decisões exclusivas do proprietário.
-4. Commercial Pipeline: Proposal mantém rascunho, revisão, aprovação e envio manual. Project, Invoice e Payment registram execução e caixa.
-5. Scoring Governance: cada score tem versão, confiança, motivo, risco e histórico; publicação de pesos exige avaliação offline e aprovação humana.
+Não unificar Opportunity e Prospect numa tabela genérica. Preservar proveniência e pipeline existentes.
 
-## Fluxo de dados
-1. Conector autorizado ou entrada manual/importação produz payload bruto.
-2. Normalizador valida e converte para contrato canônico.
-3. Deduplicação usa platform + externalId; fallback dedupeKey determinístico.
-4. Pré-filtro barato reduz chamadas de IA.
-5. Scorer produz JSON validado.
-6. Persistência idempotente cria histórico de score.
-7. UI apresenta ranking e justificativa.
-8. Decisão humana cria histórico de estado.
-9. Proposta é revisada e enviada manualmente.
-10. Project, Invoice e Payment alimentam métricas.
+## Dois trilhos
+A — PLATFORM: coleta permitida, scoring automático e decisão humana. O Radar nunca envia mensagem/proposta.  
+B — DIRECT/INBOUND: captação externa e inbound. Outreach autônomo só entra em F5 após homologação legal, técnica, DNS, provedor, suppression, auditoria, kill switch e dry-run.
+
+A origem é imutável após criação, salvo correção administrativa auditada. O backend bloqueia qualquer outreach de PLATFORM; n8n/UI não são fronteiras de segurança suficientes.
+
+## Fluxo
+Fonte permitida → normalização → proveniência → deduplicação → pré-filtro → scoring versionado → persistência/histórico → triagem → proposta/projeto/pagamento. Para Trilho B, qualquer envio futuro passa por elegibilidade legal, suppression e guardrails transacionais.
 
 ## Scoring
-Score 0–100, explicável. Pesos iniciais: fit técnico 35%; economia/esforço 25%; qualidade do cliente 15%; clareza 15%; recorrência/valor estratégico 10%.
-Saída: fitScore, confidence, reason, risk, tags, estimatedHours, impliedHourlyRate, budgetType, scoringVersion.
-Não inventar orçamento, senioridade, rating, contratações ou horas. Ausência de dados reduz confiança. O perfil de skills/serviços deve ser configurável e versionado, sem declarar experiência não comprovada.
+Score 0–100 e confiança. Pesos iniciais: fit técnico 35%, economia/esforço 25%, qualidade cliente 15%, clareza 15%, recorrência 10%. Ausência de dado reduz confiança. Não inventar orçamento, experiência, rating ou horas.
 
-## Idempotência e proteção de decisões
-- Identidade primária: (platform, externalId).
-- Fallback: dedupeKey calculado por URL normalizada ou plataforma/título/cliente.
-- Upsert preserva status, decision fields e histórico humano.
-- Atualização de score não sobrescreve resultado de versão mais recente.
-- Toda sincronização gera SourceSyncRun, inclusive erro ou zero resultados.
+## Governança
+- SourceSyncRun por execução.
+- Histórico de score e transições.
+- Perfis versionados e aprovação humana para publicar nova versão.
+- Suppression global e log de outreach para F5.
+- Idempotência e auditoria de todos os eventos relevantes.
 
-## Estados
-Compatibilidade com os estados atuais: Nova, Em análise, Negociação, Ganho, Perdido. A camada Radar introduz decisões Adiada e Descartada quando o backend estiver preparado. Transições validadas no servidor e registradas. Não aceitar strings livres.
+## Infraestrutura
+Reutilizar Postgres/API/Traefik/n8n existentes. Redis somente mediante necessidade comprovada. Backup e restore testado antes de migration.
 
-## Métricas financeiras
-Separar receita contratada, faturada, recebida bruta e recebida líquida. A meta principal conta pagamentos efetivamente recebidos em bruto. Pipeline ponderado é previsão, não receita. Manter moeda original e taxa de conversão com data/origem quando consolidar EUR.
-
-## Integrações e limites
-n8n chama API interna com token de serviço. Hermes usa MCP allowlisted. Agentes não recebem SQL direto, credenciais de marketplaces ou capacidade de envio externo.
+## Domínio e e-mail
+Avaliar kadudev.com existente e seu provedor/DNS. Não comprar novo domínio na F0–F4. Considerar subdomínio de envio somente após auditoria e plano de rollback. Não alterar registros de e-mail existentes sem validação.
 
 ## Não objetivos
-Envio automático; cookies/senhas de marketplaces; scraping genérico autenticado; CRM separado; emissão fiscal automática; multitenancy; ativação de conectores sem autorização.
-
-## Operação
-Logs estruturados sem segredos, timeout, retry com backoff, limite por fonte, circuit breaker e controle de custos. Redis somente se volume justificar worker dedicado. Backup e teste de restauração antes de migration de produção.
+Envio de propostas em marketplaces; scraping autenticado; contornar ToS/rate limits; ativar outreach antes de F5; criar CRM paralelo; emitir NF automaticamente.
