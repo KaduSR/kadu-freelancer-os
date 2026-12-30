@@ -54,6 +54,8 @@ model Opportunity {
   project Project?
   externalId String?
   currency String @default("EUR")
+  budgetType String @default("unknown")
+  impliedHourlyRate Decimal? @db.Decimal(10, 2)
   budgetMin Decimal? @db.Decimal(12, 2)
   budgetMax Decimal? @db.Decimal(12, 2)
   clientCountry String?
@@ -363,4 +365,36 @@ model CalibrationRun {
 
   @@index([createdAt])
   @@index([status])
+}
+
+
+model RadarSource {
+  id                    String    @id @default(cuid())
+  platform              String    @unique
+  connector             String    @default("manual")
+  status                String    @default("MANUAL")
+  authorizationEvidence String?
+  authorizationScope    String?
+  reviewedAt            DateTime?
+  maxRequestsPerHour    Int?
+  enabled               Boolean   @default(false)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([status, enabled])
+}
+
+model ScoringProfile {
+  id            String    @id @default(cuid())
+  version       String    @unique
+  name          String
+  weights       Json
+  rules         Json?
+  prompt        String?
+  active        Boolean   @default(false)
+  approvedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([active, approvedAt])
 }
