@@ -42,6 +42,7 @@ Configurar apenas no secret store/ambiente protegido do projeto Hostinger:
 | `DB_PASSWORD` | Senha exclusiva do PostgreSQL do Kadu Freelancer OS |
 | `OWNER_SETUP_TOKEN` | Token de provisionamento inicial do proprietário |
 | `MCP_API_TOKEN` | Token Bearer dedicado ao MCP da aplicação |
+| `KADU_IMAGE_TAG` | SHA completo do commit já publicado como `fullstack-<SHA>` no GHCR |
 
 O workflow GitHub Actions também exige:
 
@@ -97,7 +98,9 @@ Somente após staging validado, backup verificado e autorização explícita:
 8. Verificar `/healthz`, logs sanitizados e fluxos funcionais.
 9. Registrar a versão realmente implantada.
 
-O workflow `.github/workflows/deploy-hostinger.yml` atualmente exige branch `main`, campo `confirm=DEPLOY` e secrets de deploy. A confirmação textual é um mecanismo técnico do workflow, não substitui aprovação humana, revisão de staging ou backup.
+O workflow `.github/workflows/deploy-hostinger.yml` exige branch `main`, input `image_sha` com SHA completo ancestral da `main`, campo `confirm=DEPLOY` e os quatro GitHub Secrets. Ele também verifica a imagem no GHCR antes do deploy.
+
+**Bloqueio de revisão:** a tentativa de conceder `packages: read` ao `GITHUB_TOKEN` do workflow foi bloqueada pela proteção da integração durante esta rodada. O arquivo ainda precisa dessa permissão para a etapa de login/inspeção GHCR. Não executar o workflow até que esse ajuste seja revisado e concluído manualmente no GitHub. A confirmação textual não substitui aprovação humana, revisão de staging ou backup.
 
 ## Testes pós-deploy
 
