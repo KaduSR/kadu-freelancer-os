@@ -130,3 +130,9 @@ O workflow `.github/workflows/deploy-hostinger.yml` exige branch `main`, input `
 A integração do Hermes com o Kadu Freelancer OS é independente do Hostinger MCP. Após a aplicação full-stack e configuração segura do token MCP, o Hermes pode conectar-se somente pelo endpoint interno da aplicação, conforme `docs/access-and-hermes.md`.
 
 Não publicar PostgreSQL ou endpoint MCP na internet. Não entregar ao Hermes acesso SQL direto. As ferramentas disponíveis devem seguir allowlist e privilégios mínimos.
+
+## Rollback
+
+- O workflow usa o Compose do commit atual da `main`. Para voltar ao Compose anterior, reverter o commit; um `image_sha` antigo troca somente a imagem.
+- Imagem anterior à autorização por escopo libera as sete ferramentas MCP para o `MCP_API_TOKEN`. Desconectar o Hermes antes.
+- Antes de substituir o projeto, desconectar da rede `kadu-freelancer-mcp` containers de outros projetos.

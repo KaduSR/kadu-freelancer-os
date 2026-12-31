@@ -98,6 +98,8 @@ mcp_servers:
     connect_timeout: 30
 ```
 
+> **Staging com a imagem `56644eb`: não conectar o Hermes.** Essa imagem não tem autorização por escopo, e o `MCP_API_TOKEN` libera as sete ferramentas, inclusive as de escrita. Conectar somente depois de implantar uma imagem com escopos e confirmar que `tools/list` devolve apenas as ferramentas de leitura.
+
 O `/mcp` não é publicado: o proxy `kadu-web` responde 404 e a aplicação fica fora da `traefik-proxy`. O Hermes deve entrar somente na rede interna `kadu-freelancer-mcp` (staging: `kadu-freelancer-staging-mcp`, URL `http://kadu-staging-app:3000/mcp`), nunca na rede do banco. Como essa rede é interna, o Hermes precisa de outra rede própria para acessar o provedor de modelo. Após alterar a configuração:
 ```bash
 docker exec -it hermes-agent-hermes-1 hermes config show
