@@ -52,7 +52,7 @@ Definir no ambiente do projeto `kadu-freelancer-os` da VPS, nunca no GitHub:
 | `pipeline:write` | `update_pipeline_status` |
 | `notify` | `notify_workspace` |
 
-O servidor não registra ferramentas fora do escopo do token. Um escopo desconhecido impede a API de iniciar.
+O servidor não registra ferramentas fora do escopo do token. Um escopo desconhecido ou dois tokens iguais impedem a API de iniciar. Os escopos só valem em imagem que contenha este código; a imagem `56644eb` os ignora.
 
 A configuração Compose do repositório usa esses valores para gerar `DATABASE_URL`. O banco está numa rede interna sem porta publicada. O volume `kadu-postgres-data` persiste os dados.
 

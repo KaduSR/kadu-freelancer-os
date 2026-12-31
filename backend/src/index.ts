@@ -1394,6 +1394,10 @@ const mcpClients = [
   { token: process.env.MCP_OPERATOR_TOKEN, scopes: parseMcpScopes("MCP_OPERATOR_TOKEN_SCOPES") }
 ];
 
+if (mcpClients[0].token && mcpClients[0].token === mcpClients[1].token) {
+  throw new Error("MCP_OPERATOR_TOKEN must differ from MCP_API_TOKEN.");
+}
+
 function createMcpServer(scopes: Set<McpScope>): McpServer {
   const server = new McpServer({ name: "kadu-freelancer-workspace", version: "1.0.0" });
 

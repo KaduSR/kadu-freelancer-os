@@ -73,8 +73,30 @@ test("MCP tools are authorized per token on the server", { timeout: 60_000 }, as
   }
 });
 
-test("the API refuses to start with an unknown MCP scope", { timeout: 30_000 }, async () => {
-  const server = start({ MCP_API_TOKEN_SCOPES: "read,everything" });
-  const [code] = await once(server, "exit");
+async function startupError(extra) {
+  const env = { ...process.env, PORT: port, MCP_API_TOKEN: readToken, ...extra };
+  const server = spawn(process.execPath, ["dist/index.js"], { cwd: process.cwd(), env, stdio: ["ignore", "ignore", "pipe"] });
+  let stderr = "";
+  server.stderr.on("data", chunk => { stderr += chunk; });
+  const [code] = await once(server, "close");
   assert.notEqual(code, 0);
+  return stderr;
+}
+
+test("the API refuses to start with an unknown scope or a repeated token", { timeout: 30_000 }, async () => {
+  assert.match(await startupError({ MCP_API_TOKEN_SCOPES: "read,everything" }), /unknown MCP scope/);
+  assert.match(await startupError({ MCP_OPERATOR_TOKEN: readToken }), /must differ/);
+});
+
+test("each scope unlocks only its own tool", { timeout: 60_000 }, async () => {
+  const extras = { analyze: "analyze_opportunity_fit", "proposal:draft": "create_proposal_draft", "pipeline:write": "update_pipeline_status", notify: "notify_workspace" };
+  for (const [scope, tool] of Object.entries(extras)) {
+    const server = start({ MCP_OPERATOR_TOKEN: operatorToken, MCP_OPERATOR_TOKEN_SCOPES: scope });
+    try {
+      await waitForServer(server);
+      assert.deepEqual(await toolNames(operatorToken), [tool]);
+    } finally {
+      await stop(server);
+    }
+  }
 });
