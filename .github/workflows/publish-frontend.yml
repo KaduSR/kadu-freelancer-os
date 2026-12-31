@@ -1,4 +1,4 @@
-name: Publish frontend image
+name: Publish full-stack image
 on:
   push:
     branches: [main]
@@ -30,7 +30,11 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/${{ steps.vars.outputs.owner }}/kadu-freelancer-os:frontend-latest
-            ghcr.io/${{ steps.vars.outputs.owner }}/kadu-freelancer-os:frontend-${{ github.sha }}
+            ghcr.io/${{ steps.vars.outputs.owner }}/kadu-freelancer-os:fullstack-latest
+            ghcr.io/${{ steps.vars.outputs.owner }}/kadu-freelancer-os:fullstack-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.title=Kadu Freelancer OS
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.repositoryUrl }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
