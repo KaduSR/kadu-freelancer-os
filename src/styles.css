@@ -253,3 +253,28 @@
 .login-brand .kadu-brand-name,.login-mobile-brand .kadu-brand-name{min-height:28px;gap:8px}
 .login-brand .kadu-brand-product,.login-mobile-brand .kadu-brand-product{font-size:9px}
 .login-brand .kadu-brand-description,.login-mobile-brand .kadu-brand-description{font-size:8px;letter-spacing:.15em}
+
+
+/* Kadu Radar F1 — scoring explanation and auditable opportunity history */
+.toolbar-select{display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--line,#34332f);border-radius:10px;color:var(--muted,#a7a39a);font-size:12px;white-space:nowrap}
+.toolbar-select select{max-width:150px;border:0;outline:0;background:transparent;color:inherit;padding:10px 2px;font:inherit}
+.toolbar-select option{background:#191916;color:#eee}
+.opportunity-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.score-explanation{margin-top:16px;padding:13px 14px;border:1px solid rgba(215,168,60,.22);border-radius:12px;background:rgba(215,168,60,.045)}
+.score-explanation-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.score-explanation-head span{font-size:10px;letter-spacing:.12em;color:#a69b80;font-weight:700}
+.score-explanation-head strong{font-size:15px;color:#e4bd65;font-variant-numeric:tabular-nums}
+.score-explanation p{margin:8px 0 6px;color:var(--text,#ece7dc);font-size:12px;line-height:1.55}
+.score-explanation small{display:block;color:var(--muted,#a7a39a);font-size:10px;line-height:1.5}
+.opportunity-history{margin-top:14px;padding:15px;border-top:1px solid var(--line,#34332f);border-radius:0 0 12px 12px;background:rgba(0,0,0,.12)}
+.opportunity-history>.eyebrow{margin-bottom:14px}
+.history-section+.history-section{margin-top:16px;padding-top:14px;border-top:1px solid var(--line,#34332f)}
+.history-section>strong{display:block;margin-bottom:8px;font-size:12px;color:var(--text,#ece7dc)}
+.history-entry{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.055)}
+.history-entry:last-child{border-bottom:0}
+.history-entry>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+.history-entry>div b{color:#e4bd65;font-variant-numeric:tabular-nums}
+.history-entry>div span{color:var(--text,#ece7dc)}
+.history-entry small{display:block;margin-top:4px;color:var(--muted,#a7a39a);font-size:10px}
+.history-entry p{margin:5px 0 0;color:var(--muted,#a7a39a);font-size:11px;line-height:1.5}
+@media(max-width:720px){.toolbar-select{flex:1;justify-content:space-between}.toolbar-select select{max-width:125px}.opportunity-actions{width:100%;justify-content:flex-end}}
