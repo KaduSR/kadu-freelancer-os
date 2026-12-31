@@ -72,7 +72,7 @@ jobs:
         run: npm run test:e2e
       - name: Install backend dependencies
         working-directory: backend
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Validate Prisma schema
         working-directory: backend
         run: npx prisma validate

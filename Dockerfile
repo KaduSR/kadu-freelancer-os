@@ -9,8 +9,8 @@ RUN npm run build
 # Build the API and generate Prisma Client.
 FROM node:22-alpine AS api-build
 WORKDIR /api
-COPY backend/package.json ./package.json
-RUN npm install --no-audit --no-fund
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY backend/prisma ./prisma
 RUN npx prisma generate
 COPY backend/tsconfig.json ./tsconfig.json

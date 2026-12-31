@@ -8,10 +8,10 @@
     "start": "node dist/index.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
-    "test:integration": "node --test tests/imports.integration.test.mjs"
+    "test:integration": "node --test --test-concurrency=1 tests/*.integration.test.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.17.5",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@prisma/client": "^6.19.0",
     "argon2": "^0.41.1",
     "cookie-parser": "^1.4.7",
@@ -19,7 +19,7 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.1.0",
     "prisma": "^6.19.0",
-    "zod": "^3.25.0"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.8",
