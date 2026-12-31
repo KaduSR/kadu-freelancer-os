@@ -136,3 +136,4 @@ Não publicar PostgreSQL ou endpoint MCP na internet. Não entregar ao Hermes ac
 - O workflow usa o Compose do commit atual da `main`. Para voltar ao Compose anterior, reverter o commit; um `image_sha` antigo troca somente a imagem.
 - Imagem anterior à autorização por escopo libera as sete ferramentas MCP para o `MCP_API_TOKEN`. Desconectar o Hermes antes.
 - Antes de substituir o projeto, desconectar da rede `kadu-freelancer-mcp` containers de outros projetos.
+- **Atenção:** reverter a mudança que isolou o MCP volta a publicar o `/mcp` na internet. Para voltar atrás sem isso, manter o Compose e trocar somente o `image_sha`.
