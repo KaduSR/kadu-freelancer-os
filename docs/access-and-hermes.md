@@ -63,7 +63,7 @@ Usar um resultado diferente para cada variável. Guardar o valor de `OWNER_SETUP
 
 ## Hermes Agent — instalação e ativação
 
-Instância atual na VPS:
+Instância registrada em 20/12/2026 (não encontrada na VPS em 31/12/2026; será criado um Hermes isolado):
 - Docker project: `hermes-agent`
 - Container: `hermes-agent-hermes-1`
 - Image: `nousresearch/hermes-agent:stable`
@@ -91,14 +91,14 @@ Depois de implantar a API full-stack, colocar `MCP_API_TOKEN` em `/opt/data/.env
 ```yaml
 mcp_servers:
   kadu_freelancer:
-    url: "http://app:3000/mcp"
+    url: "http://kadu-app:3000/mcp"
     headers:
       Authorization: "Bearer ${MCP_API_TOKEN}"
     timeout: 180
     connect_timeout: 30
 ```
 
-A URL interna `http://app:3000/mcp` depende do serviço `app` e do Hermes estarem ligados à mesma rede Docker `traefik-proxy`. Após alterar a configuração:
+O `/mcp` não é publicado: o proxy `kadu-web` responde 404 e a aplicação fica fora da `traefik-proxy`. O Hermes deve entrar somente na rede interna `kadu-freelancer-mcp` (staging: `kadu-freelancer-staging-mcp`, URL `http://kadu-staging-app:3000/mcp`), nunca na rede do banco. Como essa rede é interna, o Hermes precisa de outra rede própria para acessar o provedor de modelo. Após alterar a configuração:
 ```bash
 docker exec -it hermes-agent-hermes-1 hermes config show
 docker exec -it hermes-agent-hermes-1 hermes chat
