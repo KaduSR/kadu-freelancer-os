@@ -24,16 +24,16 @@ Evoluir o Kadu Radar dentro do Kadu Freelancer OS, reutilizando Opportunity/Prop
 | ID | Requisito/área | Tarefa | Critério de aceite | Testes | Prioridade | Estado |
 |---|---|---|---|---|---|---|
 | PLAN-001 | F0 | Reconciliar PRD/roadmap/arquitetura com código merged | Estado implementado, schema preparado e pendência operacional distintos | Revisão documental e links | P0 | DONE |
-| PLAN-002 | F0 | Confirmar CI do merge #10 e registrar run/SHA | Todos os jobs obrigatórios em sucesso para SHA de main | GitHub Actions | P0 | DONE — run 52849112491, SHA 14e6bbbb... |
-| PLAN-003 | F0 | Criar pipeline de build/publish de imagem imutável por SHA | Publicar tag fullstack-SHA; aguardar execução pós-merge e conferir digest | Validar workflow e manifest | P0 | IN_PROGRESS — workflow ajustado nesta branch |
-| PLAN-004 | F0 | Preparar Compose de staging com DB/volume/rede/secrets isolados | Compose versionado; ainda requer validação e provisionamento controlado | Compose config + inspeção estática | P0 | IN_PROGRESS — arquivo criado, não implantado |
-| PLAN-005 | F0 | Validar cadeia completa de migrations em PostgreSQL isolado | CI aplica toda a cadeia em PostgreSQL descartável; repetir para este PR | prisma migrate deploy + schema assertions | P0 | IN_PROGRESS |
+| PLAN-002 | F0 | Confirmar CI para entrega F0/F1 | PR #11 passou todos os jobs; CI do commit de merge está executando | GitHub Actions | P0 | IN_PROGRESS — PR CI verde; main run 53002433263 pendente |
+| PLAN-003 | F0 | Criar pipeline de build/publish de imagem imutável por SHA | Publicação fullstack-<SHA> do commit de merge e digest confirmados | Validar workflow e manifest | P0 | IN_PROGRESS — run 53002433384 construindo imagem |
+| PLAN-004 | F0 | Preparar Compose de staging com DB/volume/rede/secrets isolados | Compose versionado e validado no CI; provisionamento ainda separado | Compose config + revisão operacional | P0 | IN_PROGRESS — não implantado |
+| PLAN-005 | F0 | Validar cadeia completa de migrations em PostgreSQL isolado | CI do PR #11 aplicou migrations em PostgreSQL descartável com sucesso; repetir no commit de merge | prisma migrate deploy + schema assertions | P0 | IN_PROGRESS — PR validado; main run pendente |
 | PLAN-006 | F0 | Preparar checklist backup/restore e rollback | Evidência de restore em ambiente descartável/staging | Restore drill documentado | P0 | NOT_STARTED |
 | PLAN-007 | F0 | Confirmar artefato e runtime antes de qualquer produção | Image SHA/digest e Compose correspondem ao CI aprovado | Inspeção read-only | P0 | BLOCKED por staging/aprovação |
-| PLAN-008 | F1 | Implementar gravação de OpportunityScoreHistory | Cada scoring grava versão/hash/explicação e evento | Integração; CI pendente | P1 | IN_PROGRESS — backend implementado |
-| PLAN-009 | F1 | Implementar OpportunityStatusHistory | Criação, importação, atualização manual, envio registrado e Hermes gravam transições | Integração; CI pendente | P1 | IN_PROGRESS — backend implementado |
-| PLAN-010 | F1 | Criar APIs e UI do Radar manual assistido | UI mostra score, completude, risco, justificativa e histórico; filtro status/ordenação | API + Playwright; CI pendente | P1 | IN_PROGRESS — frontend/testes implementados |
-| PLAN-011 | F1 | Implementar ScoringProfile versionado com ativação humana | Criar perfil inativo e ativar somente por endpoint autenticado de aprovação | Integração; CI pendente | P1 | IN_PROGRESS — endpoints implementados |
+| PLAN-008 | F1 | Implementar gravação de OpportunityScoreHistory | Cada scoring grava versão/hash/explicação e evento | Integração — PR #11 verde | P1 | DONE |
+| PLAN-009 | F1 | Implementar OpportunityStatusHistory | Criação, importação, atualização manual, envio registrado e Hermes gravam transições | Integração — PR #11 verde | P1 | DONE |
+| PLAN-010 | F1 | Criar APIs e UI do Radar manual assistido | UI mostra score, completude, risco, justificativa e histórico; filtro status/ordenação | API + Playwright — PR #11 verde | P1 | DONE |
+| PLAN-011 | F1 | Implementar ScoringProfile versionado com ativação humana | Criar perfil inativo e ativar somente por endpoint autenticado de aprovação | Integração — PR #11 verde | P1 | DONE |
 | PLAN-012 | F2 | Implementar ciclo de vida de RadarSource | Fonte só ativa com autorização comprovada e revisão vigente | Unit + API | P2 | NOT_STARTED |
 | PLAN-013 | F2 | Implementar SourceSyncRun e execução idempotente | Toda execução encerra com estado/contagens e não sobrescreve decisão humana | Integração + concorrência | P2 | NOT_STARTED |
 | PLAN-014 | F3 | Implementar Project/Invoice/Payment | Vínculos, pagamentos parciais, moeda e saldo consistentes | Unit + integração + E2E | P2 | NOT_STARTED |
@@ -45,13 +45,13 @@ Evoluir o Kadu Radar dentro do Kadu Freelancer OS, reutilizando Opportunity/Prop
 
 ## Ordem de execução
 
-1. Concluir PLAN-002: validar CI para commit de main após merge.
+1. Aguardar CI de main (PLAN-002/005) e a publicação de imagem por SHA (PLAN-003).
 2. Planejar pipeline de imagem imutável sem deploy.
 3. Preparar Compose de staging isolado.
 4. Executar validação completa de migrations em banco descartável.
 5. Homologar staging e backup/restore.
 6. Só então pedir autorização separada para produção.
-7. Em paralelo após estabilizar F0, implementar F1 com TDD.
+7. F1 foi implementado e validado no PR #11; manter regressão e evoluir com novos requisitos via TDD.
 8. Avançar F2–F4 por módulos, sem habilitar F5.
 9. F5 permanece bloqueado até gates legais, técnicos e aprovação do proprietário.
 
