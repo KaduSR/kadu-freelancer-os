@@ -53,6 +53,26 @@ Scripts identificados:
 | TDD-019 | Banco isolado | Migrations do Kadu OS nunca apontam para kadu_crm | CI/Config | Obrigatório |
 | TDD-020 | Startup | DB indisponível impede app ready sem expor segredo | Integração | Pendente |
 
+## 3.1 Cenários F1 adicionados nesta implementação
+
+A suíte de integração `backend/tests/imports.integration.test.mjs` passa a verificar:
+- scoring cria OpportunityScoreHistory;
+- completude do score segue os quatro sinais documentados;
+- endpoint de histórico retorna scores e status;
+- cadastro/importação registra transição inicial;
+- perfil novo nasce inativo;
+- apenas a aprovação humana ativa perfil de scoring;
+- o perfil ativo altera pesos/versão do próximo score;
+- análises sucessivas preservam os históricos anteriores;
+- registro de envio manual cria a transição correspondente.
+
+A suíte Playwright `tests/e2e/auth-and-sources.spec.ts` passa a verificar:
+- explicação do scoring exibida no cartão;
+- filtro por status;
+- abertura do histórico de score e status.
+
+A execução destes novos testes ainda depende do resultado CI do PR atual. Não declarar aprovados até o workflow concluir.
+
 ## 4. Testes de regressão críticos
 
 - Trilho A não chama serviços de e-mail/outreach.
