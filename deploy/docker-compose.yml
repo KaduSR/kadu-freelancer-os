@@ -33,6 +33,9 @@ services:
       DATABASE_URL: postgresql://kadu:${DB_PASSWORD:?DB_PASSWORD is required}@db:5432/kadu_freelancer?schema=public
       OWNER_SETUP_TOKEN: ${OWNER_SETUP_TOKEN:?OWNER_SETUP_TOKEN is required}
       MCP_API_TOKEN: ${MCP_API_TOKEN:?MCP_API_TOKEN is required}
+      MCP_API_TOKEN_SCOPES: ${MCP_API_TOKEN_SCOPES:-read}
+      MCP_OPERATOR_TOKEN: ${MCP_OPERATOR_TOKEN:-}
+      MCP_OPERATOR_TOKEN_SCOPES: ${MCP_OPERATOR_TOKEN_SCOPES:-read}
     networks:
       - traefik-proxy
       - data

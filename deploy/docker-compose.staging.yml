@@ -35,6 +35,9 @@ services:
       DATABASE_URL: postgresql://kadu_staging:${STAGING_DB_PASSWORD:?STAGING_DB_PASSWORD is required}@db:5432/kadu_freelancer_staging?schema=public
       OWNER_SETUP_TOKEN: ${STAGING_OWNER_SETUP_TOKEN:?STAGING_OWNER_SETUP_TOKEN is required}
       MCP_API_TOKEN: ${STAGING_MCP_API_TOKEN:?STAGING_MCP_API_TOKEN is required}
+      MCP_API_TOKEN_SCOPES: ${STAGING_MCP_API_TOKEN_SCOPES:-read}
+      MCP_OPERATOR_TOKEN: ${STAGING_MCP_OPERATOR_TOKEN:-}
+      MCP_OPERATOR_TOKEN_SCOPES: ${STAGING_MCP_OPERATOR_TOKEN_SCOPES:-read}
     networks:
       - traefik-proxy
       - staging-data

@@ -41,6 +41,18 @@ Definir no ambiente do projeto `kadu-freelancer-os` da VPS, nunca no GitHub:
 - `DB_PASSWORD` — senha forte do PostgreSQL.
 - `OWNER_SETUP_TOKEN` — código aleatório para criar o primeiro usuário.
 - `MCP_API_TOKEN` — token Bearer dedicado à comunicação Hermes ↔ API.
+- `MCP_API_TOKEN_SCOPES` — permissões desse token, separadas por vírgula. Padrão: `read`.
+- `MCP_OPERATOR_TOKEN` e `MCP_OPERATOR_TOKEN_SCOPES` — segundo token, opcional, com permissões próprias. O token do Hermes deve continuar somente leitura até autorização do proprietário.
+
+| Escopo | Ferramentas |
+|---|---|
+| `read` | `list_opportunities`, `list_opportunities_for_proposal`, `get_opportunity` |
+| `analyze` | `analyze_opportunity_fit` (grava a pontuação) |
+| `proposal:draft` | `create_proposal_draft` |
+| `pipeline:write` | `update_pipeline_status` |
+| `notify` | `notify_workspace` |
+
+O servidor não registra ferramentas fora do escopo do token. Um escopo desconhecido impede a API de iniciar.
 
 A configuração Compose do repositório usa esses valores para gerar `DATABASE_URL`. O banco está numa rede interna sem porta publicada. O volume `kadu-postgres-data` persiste os dados.
 
@@ -103,7 +115,7 @@ A URL interna `http://app:3000/mcp` depende do serviço `app` e do Hermes estare
 docker exec -it hermes-agent-hermes-1 hermes config show
 docker exec -it hermes-agent-hermes-1 hermes chat
 ```
-A conexão está validada somente quando o Hermes descobre as sete ferramentas MCP e consegue executar uma chamada de leitura e uma análise de oportunidade.
+A conexão está validada quando o Hermes descobre apenas as ferramentas do escopo do seu token e executa uma chamada de leitura.
 
 Ferramentas MCP planejadas/implementadas na API:
 - `list_opportunities`: leitura.
