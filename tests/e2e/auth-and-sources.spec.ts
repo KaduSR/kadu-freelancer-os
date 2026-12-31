@@ -309,7 +309,7 @@ test.describe("Kadu Radar — scoring e histórico", () => {
 
     await page.getByRole("button", { name: "Histórico" }).click();
     await expect(page.getByText("HISTÓRICO DE DECISÕES")).toBeVisible();
-    await expect(page.getByText("profile-match-v1")).toBeVisible();
+    await expect(page.getByText("profile-match-v1", { exact: true })).toBeVisible();
     await expect(page.getByText("Oportunidade cadastrada manualmente.")).toBeVisible();
   });
 });
