@@ -64,7 +64,9 @@ O arquivo `deploy/docker-compose.staging.yml` define:
 - Banco `kadu_freelancer_staging` e usuário `kadu_staging`.
 - Volume exclusivo `kadu-freelancer-staging-postgres-data`.
 - Rede de dados interna, sem porta publicada.
-- Serviço app separado atrás do Traefik.
+- Serviço `kadu-staging-app` somente em redes internas; o proxy `kadu-staging-web` fica atrás do Traefik e recusa `/mcp`.
+- Rede `kadu-freelancer-staging-mcp` (interna) reservada a clientes MCP autorizados.
+- Todo o staging exige senha HTTP. Defina `STAGING_BASIC_AUTH='usuario:hash'` (hash de `openssl passwd -6`, com aspas simples no arquivo de ambiente).
 - Host pretendido `staging-freelancer.kadudev.com`.
 - Segredos próprios: `STAGING_DB_PASSWORD`, `STAGING_OWNER_SETUP_TOKEN`, `STAGING_MCP_API_TOKEN`.
 - `KADU_IMAGE_TAG` para fixar imagem pelo SHA.
@@ -128,3 +130,10 @@ O workflow `.github/workflows/deploy-hostinger.yml` exige branch `main`, input `
 A integração do Hermes com o Kadu Freelancer OS é independente do Hostinger MCP. Após a aplicação full-stack e configuração segura do token MCP, o Hermes pode conectar-se somente pelo endpoint interno da aplicação, conforme `docs/access-and-hermes.md`.
 
 Não publicar PostgreSQL ou endpoint MCP na internet. Não entregar ao Hermes acesso SQL direto. As ferramentas disponíveis devem seguir allowlist e privilégios mínimos.
+
+## Rollback
+
+- O workflow usa o Compose do commit atual da `main`. Para voltar ao Compose anterior, reverter o commit; um `image_sha` antigo troca somente a imagem.
+- Imagem anterior à autorização por escopo libera as sete ferramentas MCP para o `MCP_API_TOKEN`. Desconectar o Hermes antes.
+- Antes de substituir o projeto, desconectar da rede `kadu-freelancer-mcp` containers de outros projetos.
+- **Atenção:** reverter a mudança que isolou o MCP volta a publicar o `/mcp` na internet. Para voltar atrás sem isso, manter o Compose e trocar somente o `image_sha`.

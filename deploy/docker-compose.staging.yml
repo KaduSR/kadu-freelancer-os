@@ -19,7 +19,7 @@ services:
       retries: 10
       start_period: 20s
 
-  app:
+  kadu-staging-app:
     image: ghcr.io/kadusr/kadu-freelancer-os:fullstack-${KADU_IMAGE_TAG:?KADU_IMAGE_TAG is required}
     pull_policy: always
     restart: unless-stopped
@@ -36,15 +36,37 @@ services:
       OWNER_SETUP_TOKEN: ${STAGING_OWNER_SETUP_TOKEN:?STAGING_OWNER_SETUP_TOKEN is required}
       MCP_API_TOKEN: ${STAGING_MCP_API_TOKEN:?STAGING_MCP_API_TOKEN is required}
     networks:
-      - traefik-proxy
       - staging-data
+      - staging-web
+      - staging-mcp
+
+  # Unico servico na rede compartilhada: publica o site e recusa /mcp.
+  kadu-staging-web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      kadu-staging-app:
+        condition: service_healthy
+    configs:
+      - source: kadu-staging-web-conf
+        target: /etc/nginx/conf.d/default.conf
+      - source: kadu-staging-htpasswd
+        target: /etc/nginx/staging.htpasswd
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - traefik-proxy
+      - staging-web
     labels:
       - "traefik.enable=true"
       - 'traefik.http.routers.kadu-freelancer-staging.rule=Host(`staging-freelancer.kadudev.com`)'
       - "traefik.http.routers.kadu-freelancer-staging.entrypoints=websecure"
       - "traefik.http.routers.kadu-freelancer-staging.tls=true"
       - "traefik.http.routers.kadu-freelancer-staging.tls.certresolver=letsencrypt"
-      - "traefik.http.services.kadu-freelancer-staging.loadbalancer.server.port=3000"
+      - "traefik.http.services.kadu-freelancer-staging.loadbalancer.server.port=80"
       - "traefik.docker.network=traefik-proxy"
 
 networks:
@@ -53,7 +75,48 @@ networks:
     name: traefik-proxy
   staging-data:
     internal: true
+  staging-web:
+    internal: true
+  # Somente clientes MCP autorizados entram nesta rede.
+  staging-mcp:
+    name: kadu-freelancer-staging-mcp
+    internal: true
 
 volumes:
   kadu-freelancer-staging-postgres-data:
     name: kadu-freelancer-staging-postgres-data
+
+configs:
+  kadu-staging-web-conf:
+    content: |
+      server {
+        listen 80;
+        client_max_body_size 3m;
+        resolver 127.0.0.11 valid=10s ipv6=off;
+
+        # Staging fechado: tudo exige senha; so o healthcheck local passa sem ela.
+        satisfy any;
+        allow 127.0.0.1;
+        deny all;
+        auth_basic "staging";
+        auth_basic_user_file /etc/nginx/staging.htpasswd;
+
+        # Express ignora maiusculas nas rotas, por isso ~*.
+        location ~* ^/mcp { return 404; }
+
+        location / {
+          set $$upstream http://kadu-staging-app:3000;
+          proxy_pass $$upstream;
+          proxy_http_version 1.1;
+          proxy_set_header Host $$host;
+          # A senha do staging termina no proxy.
+          proxy_set_header Authorization "";
+          # Repassa o valor do Traefik sem acrescentar salto (trust proxy = 1).
+          proxy_set_header X-Forwarded-For $$http_x_forwarded_for;
+          proxy_set_header X-Forwarded-Proto $$http_x_forwarded_proto;
+        }
+      }
+  # Linha htpasswd (usuario:hash). Sem ela o staging nao sobe.
+  kadu-staging-htpasswd:
+    content: |
+      ${STAGING_BASIC_AUTH:?STAGING_BASIC_AUTH is required}
