@@ -1377,152 +1377,183 @@ app.get("/api/notifications", async (_req, res, next) => {
 });
 
 // Authenticated MCP interface for Hermes Agent. Use a dedicated bearer token, never the browser session.
-function createMcpServer(): McpServer {
+// Each token carries its own scopes. A tool outside them is never registered, so it cannot be listed or called.
+const MCP_SCOPES = ["read", "analyze", "proposal:draft", "pipeline:write", "notify"] as const;
+type McpScope = typeof MCP_SCOPES[number];
+
+function parseMcpScopes(variable: string): Set<McpScope> {
+  const values = (process.env[variable] || "read").split(",").map(value => value.trim()).filter(Boolean);
+  if (values.some(value => !(MCP_SCOPES as readonly string[]).includes(value))) {
+    throw new Error(variable + " has an unknown MCP scope. Allowed: " + MCP_SCOPES.join(", "));
+  }
+  return new Set(values as McpScope[]);
+}
+
+const mcpClients = [
+  { token: process.env.MCP_API_TOKEN, scopes: parseMcpScopes("MCP_API_TOKEN_SCOPES") },
+  { token: process.env.MCP_OPERATOR_TOKEN, scopes: parseMcpScopes("MCP_OPERATOR_TOKEN_SCOPES") }
+];
+
+if (mcpClients[0].token && mcpClients[0].token === mcpClients[1].token) {
+  throw new Error("MCP_OPERATOR_TOKEN must differ from MCP_API_TOKEN.");
+}
+
+function createMcpServer(scopes: Set<McpScope>): McpServer {
   const server = new McpServer({ name: "kadu-freelancer-workspace", version: "1.0.0" });
 
-  server.registerTool("list_opportunities", {
-    description: "List opportunities stored in Kadu Freelancer OS. Read-only.",
-    inputSchema: { limit: z.number().int().min(1).max(100).optional() }
-  }, async ({ limit }) => {
-    const rows = await prisma.opportunity.findMany({
-      orderBy: { createdAt: "desc" },
-      take: limit ?? 30,
-      select: { id: true, title: true, company: true, platform: true, budget: true, fit: true, status: true, skills: true, url: true, description: true, createdAt: true }
-    });
-    return { content: [{ type: "text", text: JSON.stringify(rows) }] };
-  });
-
-  server.registerTool("list_opportunities_for_proposal", {
-    description: "List open workspace opportunities that do not yet have an active proposal draft. Read-only; does not access external marketplaces.",
-    inputSchema: { limit: z.number().int().min(1).max(100).optional() }
-  }, async ({ limit }) => {
-    const rows = await prisma.opportunity.findMany({
-      where: {
-        status: { notIn: ["Proposta enviada", "Ganho", "Perdido"] },
-        proposals: {
-          none: { status: { in: ["Rascunho", "Pendente de revisão", "Aprovada", "Enviada manualmente"] } }
-        }
-      },
-      orderBy: [{ fit: "desc" }, { createdAt: "desc" }],
-      take: limit ?? 30,
-      select: {
-        id: true, title: true, company: true, platform: true, budget: true,
-        fit: true, status: true, skills: true, url: true, description: true, createdAt: true
-      }
-    });
-    return { content: [{ type: "text", text: JSON.stringify(rows) }] };
-  });
-
-  server.registerTool("get_opportunity", {
-    description: "Read a single opportunity by its workspace ID.",
-    inputSchema: { id: z.string().min(1) }
-  }, async ({ id }) => {
-    const row = await prisma.opportunity.findUnique({ where: { id } });
-    return { content: [{ type: "text", text: row ? JSON.stringify(row) : "Opportunity not found." }] };
-  });
-
-  server.registerTool("analyze_opportunity_fit", {
-    description: "Calculate and persist the deterministic skill-match score for an opportunity. This does not contact external platforms.",
-    inputSchema: { id: z.string().min(1) }
-  }, async ({ id }) => {
-    const opportunity = await prisma.opportunity.findUnique({ where: { id } });
-    if (!opportunity) return { content: [{ type: "text", text: "Opportunity not found." }] };
-    const result = await persistOpportunityScoring(id, opportunity);
-    return { content: [{ type: "text", text: JSON.stringify({
-      id: result.opportunity.id, fit: result.fit, confidence: result.confidence,
-      reason: result.reason, risk: result.risk, tags: result.tags,
-      matchedSkills: result.matchedSkills, missingSkills: result.missingSkills,
-      algorithmVersion: result.algorithmVersion, historyId: result.history.id
-    }) }] };
-  });
-
-  server.registerTool("create_proposal_draft", {
-    description: "Create a tailored proposal draft for owner review using only verified freelancer-profile facts and the linked opportunity context. Never invent experience, certifications, portfolio items, budget or delivery dates. This tool never approves or sends a proposal to a marketplace.",
-    inputSchema: {
-      title: z.string().min(1).max(240),
-      platform: z.enum(["Workana", "99Freelas", "Upwork", "Fiverr"]),
-      content: z.string().max(20000),
-      budget: z.string().max(120).optional(),
-      opportunityId: z.string().optional(),
-      estimatedDays: z.number().int().min(1).max(365).optional()
-    }
-  }, async ({ title, platform, content, budget, opportunityId, estimatedDays }) => {
-    if (opportunityId) {
-      const opportunity = await prisma.opportunity.findUnique({ where: { id: opportunityId } });
-      if (!opportunity) {
-        return { content: [{ type: "text", text: "Opportunity not found." }] };
-      }
-      if (opportunity.platform !== platform) {
-        return { content: [{ type: "text", text: "Proposal platform must match the linked opportunity." }] };
-      }
-      const existing = await prisma.proposal.findFirst({
-        where: {
-          opportunityId,
-          status: { in: ["Rascunho", "Pendente de revisão", "Aprovada", "Enviada manualmente"] }
-        },
+  if (scopes.has("read")) {
+    server.registerTool("list_opportunities", {
+      description: "List opportunities stored in Kadu Freelancer OS. Read-only.",
+      inputSchema: { limit: z.number().int().min(1).max(100).optional() }
+    }, async ({ limit }) => {
+      const rows = await prisma.opportunity.findMany({
         orderBy: { createdAt: "desc" },
-        select: { id: true, title: true, status: true, platform: true }
+        take: limit ?? 30,
+        select: { id: true, title: true, company: true, platform: true, budget: true, fit: true, status: true, skills: true, url: true, description: true, createdAt: true }
       });
-      if (existing) {
-        return { content: [{ type: "text", text: JSON.stringify({ ...existing, alreadyExists: true }) }] };
-      }
-    }
-    const row = await prisma.proposal.create({
-      data: {
-        title, platform, content, budget, opportunityId, estimatedDays,
-        origin: "HERMES",
-        status: content.trim().length >= 30 ? "Pendente de revisão" : "Rascunho"
-      }
+      return { content: [{ type: "text", text: JSON.stringify(rows) }] };
     });
-    await prisma.notification.create({
-      data: { title: "Novo rascunho criado pelo Hermes", body: row.title }
-    });
-    return { content: [{ type: "text", text: JSON.stringify({ id: row.id, status: row.status, title: row.title }) }] };
-  });
 
-  server.registerTool("update_pipeline_status", {
-    description: "Update an opportunity pipeline status. Does not contact a client or marketplace.",
-    inputSchema: {
-      id: z.string().min(1),
-      status: z.enum(["Nova", "Em análise", "Negociação", "Ganho", "Perdido"])
-    }
-  }, async ({ id, status }) => {
-    const row = await prisma.$transaction(async tx => {
-      const current = await tx.opportunity.findUnique({ where: { id }, select: { status: true } });
-      if (!current) return null;
-      const updated = await tx.opportunity.update({ where: { id }, data: { status } });
-      await recordOpportunityStatus(tx, id, current.status, status, "Etapa atualizada pelo Hermes via MCP.", "HERMES");
-      await tx.notification.create({
-        data: { title: "Pipeline atualizado pelo Hermes", body: updated.title + " → " + status }
+    server.registerTool("list_opportunities_for_proposal", {
+      description: "List open workspace opportunities that do not yet have an active proposal draft. Read-only; does not access external marketplaces.",
+      inputSchema: { limit: z.number().int().min(1).max(100).optional() }
+    }, async ({ limit }) => {
+      const rows = await prisma.opportunity.findMany({
+        where: {
+          status: { notIn: ["Proposta enviada", "Ganho", "Perdido"] },
+          proposals: {
+            none: { status: { in: ["Rascunho", "Pendente de revisão", "Aprovada", "Enviada manualmente"] } }
+          }
+        },
+        orderBy: [{ fit: "desc" }, { createdAt: "desc" }],
+        take: limit ?? 30,
+        select: {
+          id: true, title: true, company: true, platform: true, budget: true,
+          fit: true, status: true, skills: true, url: true, description: true, createdAt: true
+        }
       });
-      return updated;
+      return { content: [{ type: "text", text: JSON.stringify(rows) }] };
     });
-    if (!row) return { content: [{ type: "text", text: "Opportunity not found." }] };
-    return { content: [{ type: "text", text: JSON.stringify({ id: row.id, status: row.status }) }] };
-  });
 
-  server.registerTool("notify_workspace", {
-    description: "Create an internal notification in the Kadu Freelancer OS dashboard.",
-    inputSchema: { title: z.string().min(1).max(160), body: z.string().min(1).max(2000) }
-  }, async ({ title, body }) => {
-    const row = await prisma.notification.create({ data: { title, body } });
-    return { content: [{ type: "text", text: JSON.stringify({ id: row.id, createdAt: row.createdAt }) }] };
-  });
+    server.registerTool("get_opportunity", {
+      description: "Read a single opportunity by its workspace ID.",
+      inputSchema: { id: z.string().min(1) }
+    }, async ({ id }) => {
+      const row = await prisma.opportunity.findUnique({ where: { id } });
+      return { content: [{ type: "text", text: row ? JSON.stringify(row) : "Opportunity not found." }] };
+    });
+  }
+
+  if (scopes.has("analyze")) {
+    server.registerTool("analyze_opportunity_fit", {
+      description: "Calculate and persist the deterministic skill-match score for an opportunity. This does not contact external platforms.",
+      inputSchema: { id: z.string().min(1) }
+    }, async ({ id }) => {
+      const opportunity = await prisma.opportunity.findUnique({ where: { id } });
+      if (!opportunity) return { content: [{ type: "text", text: "Opportunity not found." }] };
+      const result = await persistOpportunityScoring(id, opportunity);
+      return { content: [{ type: "text", text: JSON.stringify({
+        id: result.opportunity.id, fit: result.fit, confidence: result.confidence,
+        reason: result.reason, risk: result.risk, tags: result.tags,
+        matchedSkills: result.matchedSkills, missingSkills: result.missingSkills,
+        algorithmVersion: result.algorithmVersion, historyId: result.history.id
+      }) }] };
+    });
+  }
+
+  if (scopes.has("proposal:draft")) {
+    server.registerTool("create_proposal_draft", {
+      description: "Create a tailored proposal draft for owner review using only verified freelancer-profile facts and the linked opportunity context. Never invent experience, certifications, portfolio items, budget or delivery dates. This tool never approves or sends a proposal to a marketplace.",
+      inputSchema: {
+        title: z.string().min(1).max(240),
+        platform: z.enum(["Workana", "99Freelas", "Upwork", "Fiverr"]),
+        content: z.string().max(20000),
+        budget: z.string().max(120).optional(),
+        opportunityId: z.string().optional(),
+        estimatedDays: z.number().int().min(1).max(365).optional()
+      }
+    }, async ({ title, platform, content, budget, opportunityId, estimatedDays }) => {
+      if (opportunityId) {
+        const opportunity = await prisma.opportunity.findUnique({ where: { id: opportunityId } });
+        if (!opportunity) {
+          return { content: [{ type: "text", text: "Opportunity not found." }] };
+        }
+        if (opportunity.platform !== platform) {
+          return { content: [{ type: "text", text: "Proposal platform must match the linked opportunity." }] };
+        }
+        const existing = await prisma.proposal.findFirst({
+          where: {
+            opportunityId,
+            status: { in: ["Rascunho", "Pendente de revisão", "Aprovada", "Enviada manualmente"] }
+          },
+          orderBy: { createdAt: "desc" },
+          select: { id: true, title: true, status: true, platform: true }
+        });
+        if (existing) {
+          return { content: [{ type: "text", text: JSON.stringify({ ...existing, alreadyExists: true }) }] };
+        }
+      }
+      const row = await prisma.proposal.create({
+        data: {
+          title, platform, content, budget, opportunityId, estimatedDays,
+          origin: "HERMES",
+          status: content.trim().length >= 30 ? "Pendente de revisão" : "Rascunho"
+        }
+      });
+      await prisma.notification.create({
+        data: { title: "Novo rascunho criado pelo Hermes", body: row.title }
+      });
+      return { content: [{ type: "text", text: JSON.stringify({ id: row.id, status: row.status, title: row.title }) }] };
+    });
+  }
+
+  if (scopes.has("pipeline:write")) {
+    server.registerTool("update_pipeline_status", {
+      description: "Update an opportunity pipeline status. Does not contact a client or marketplace.",
+      inputSchema: {
+        id: z.string().min(1),
+        status: z.enum(["Nova", "Em análise", "Negociação", "Ganho", "Perdido"])
+      }
+    }, async ({ id, status }) => {
+      const row = await prisma.$transaction(async tx => {
+        const current = await tx.opportunity.findUnique({ where: { id }, select: { status: true } });
+        if (!current) return null;
+        const updated = await tx.opportunity.update({ where: { id }, data: { status } });
+        await recordOpportunityStatus(tx, id, current.status, status, "Etapa atualizada pelo Hermes via MCP.", "HERMES");
+        await tx.notification.create({
+          data: { title: "Pipeline atualizado pelo Hermes", body: updated.title + " → " + status }
+        });
+        return updated;
+      });
+      if (!row) return { content: [{ type: "text", text: "Opportunity not found." }] };
+      return { content: [{ type: "text", text: JSON.stringify({ id: row.id, status: row.status }) }] };
+    });
+  }
+
+  if (scopes.has("notify")) {
+    server.registerTool("notify_workspace", {
+      description: "Create an internal notification in the Kadu Freelancer OS dashboard.",
+      inputSchema: { title: z.string().min(1).max(160), body: z.string().min(1).max(2000) }
+    }, async ({ title, body }) => {
+      const row = await prisma.notification.create({ data: { title, body } });
+      return { content: [{ type: "text", text: JSON.stringify({ id: row.id, createdAt: row.createdAt }) }] };
+    });
+  }
 
   return server;
 }
 
 const mcpLimiter = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false });
 app.post("/mcp", mcpLimiter, async (req, res) => {
-  const expected = process.env.MCP_API_TOKEN;
   const auth = req.get("authorization") || "";
   const supplied = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  if (!safeEqual(expected, supplied)) {
+  const client = mcpClients.find(candidate => safeEqual(candidate.token, supplied));
+  if (!client) {
     res.status(401).json({ error: "Unauthorized MCP client." });
     return;
   }
 
-  const server = createMcpServer();
+  const server = createMcpServer(client.scopes);
   try {
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     await server.connect(transport);
