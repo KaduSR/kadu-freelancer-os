@@ -20,8 +20,10 @@ Branch de referência: main
 - [x] Auditoria documental e inventário operacional read-only registrados.
 - [x] Distinção documentada entre o PostgreSQL separado do KaduDev CRM (`kadu_crm`) e o banco previsto para o Kadu Freelancer OS (`kadu_freelancer`).
 - [x] Compose full-stack versionado com PostgreSQL próprio e volume dedicado.
-- [ ] Confirmar status dos workflows CI após o merge do PR #10 na branch main.
-- [ ] Criar/validar staging isolado com imagem imutável vinculada ao commit.
+- [x] CI do merge do PR #10 confirmado: run 52849112491 (validação) e 52849112599 (publicação da imagem anterior) concluídos com sucesso.
+- [ ] Executar CI deste PR após abertura e registrar resultados.
+- [x] Criar Compose de staging isolado com DB, volume, rede e segredos próprios (arquivo versionado; não implantado).
+- [ ] Validar o Compose e provisionar staging após revisão do Kaito/Hermes e autorização operacional.
 - [ ] Validar a cadeia completa de migrations em staging, incluindo backup e procedimento de restore.
 - [ ] Auditar schema e histórico de migrations do banco correto do Kadu Freelancer OS após criação em ambiente controlado.
 - [ ] Confirmar compatibilidade entre o Compose e a imagem full-stack que será validada.
@@ -31,15 +33,16 @@ Branch de referência: main
 
 ## F1 — Trilho A / Radar manual assistido
 
-- [ ] Integrar campos de scoring e metadados do Radar à UI de Opportunity.
-- [ ] Implementar scoring explicável com perfil versionado e regra de aprovação.
-- [ ] Gravar `OpportunityScoreHistory` ao avaliar/reavaliar uma oportunidade.
-- [ ] Gravar `OpportunityStatusHistory` em cada transição válida, incluindo ator e motivo.
-- [ ] Implementar filtros por score, confiança, risco, orçamento e status.
-- [ ] Criar decisões humanas explícitas e persistentes.
+- [x] Integrar score mais recente e explicação à UI de Opportunity.
+- [x] Implementar score determinístico explicável, versão, completude de dados e perfil versionado com aprovação humana.
+- [x] Gravar `OpportunityScoreHistory` ao avaliar/reavaliar uma oportunidade.
+- [x] Gravar `OpportunityStatusHistory` em criação/importação, atualização manual, envio registrado e alteração via Hermes.
+- [x] Filtro por status e ordenação por data, score ou título.
+- [ ] Filtros adicionais por confiança, risco e orçamento.
+- [ ] Criar decisões humanas explícitas e persistentes além da aprovação de perfil de scoring.
 - [ ] Implementar digest opt-in sem executar ações em marketplaces.
 - [ ] Criar testes de regressão que demonstrem que o Trilho A nunca envia mensagens/propostas.
-- [ ] Manter o envio de propostas manual, no site/plataforma de origem.
+- [x] Manter o envio de propostas manual, no site/plataforma de origem.
 
 ## F2 — Fontes autorizadas
 

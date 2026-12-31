@@ -236,3 +236,80 @@ test.describe("Captura manual detalhada", () => {
     await expect(page.getByText("Integrar gateway de pagamentos com webhook, conciliação e logs.")).toBeVisible();
   });
 });
+
+
+test.describe("Kadu Radar — scoring e histórico", () => {
+  test("exibe a explicação do score, filtra oportunidades e consulta o histórico", async ({ page }) => {
+    await mockSetupStatus(page);
+    await page.route("**/api/auth/login", route => route.fulfill(jsonResponse({ ok: true })));
+    await page.route("**/api/auth/me", route =>
+      route.fulfill(jsonResponse({ user: { email: "kadu@example.test" } })),
+    );
+    await page.route("**/api/opportunities", route =>
+      route.fulfill(jsonResponse([{
+        id: "radar-opportunity-1",
+        title: "API Node.js com React",
+        company: "Cliente A",
+        platform: "Workana",
+        budget: "€ 1.200",
+        fit: 67,
+        skills: ["Node.js", "React"],
+        status: "Em análise",
+        posted: "hoje",
+        level: "Intermediário",
+        description: "Desenvolvimento de API e interface web.",
+        createdAt: "2026-12-30T12:00:00.000Z",
+        latestScore: {
+          id: "score-1",
+          fitScore: 67,
+          confidence: 75,
+          reason: "Competências identificadas: Node.js, React.",
+          risk: "Revisar competências não identificadas",
+          scoringVersion: "profile-match-v1",
+          createdAt: "2026-12-30T12:10:00.000Z"
+        }
+      }])),
+    );
+    await page.route("**/api/dashboard", route =>
+      route.fulfill(jsonResponse({
+        activeOpportunities: 1, prospects: 0, proposals: 0, won: 0, unreadNotifications: 0
+      })),
+    );
+    await page.route("**/api/opportunities/radar-opportunity-1/history", route =>
+      route.fulfill(jsonResponse({
+        scores: [{
+          id: "score-1", fitScore: 67, confidence: 75,
+          reason: "Competências identificadas: Node.js, React.",
+          risk: "Revisar competências não identificadas",
+          scoringVersion: "profile-match-v1",
+          createdAt: "2026-12-30T12:10:00.000Z"
+        }],
+        statuses: [{
+          id: "status-1", fromStatus: null, toStatus: "Nova",
+          reason: "Oportunidade cadastrada manualmente.",
+          actor: "OWNER", createdAt: "2026-12-30T12:00:00.000Z"
+        }]
+      })),
+    );
+
+    await page.goto("/login");
+    await page.getByLabel("E-mail").fill("kadu@example.test");
+    await page.getByLabel("Senha", { exact: true }).fill("senha-de-teste-segura");
+    await page.getByRole("button", { name: /Entrar no Workspace/ }).click();
+
+    await page.getByRole("button", { name: "Oportunidades" }).click();
+    await expect(page.getByRole("heading", { name: "API Node.js com React" })).toBeVisible();
+    await expect(page.getByText("COMPLETUDE DOS DADOS")).toBeVisible();
+    await expect(page.getByText("Competências identificadas: Node.js, React.")).toBeVisible();
+
+    await page.getByLabel("Filtrar status").selectOption("Ganho");
+    await expect(page.getByText("Nenhuma oportunidade encontrada para os filtros selecionados.")).toBeVisible();
+    await page.getByLabel("Filtrar status").selectOption("Todas");
+    await expect(page.getByRole("heading", { name: "API Node.js com React" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Histórico" }).click();
+    await expect(page.getByText("HISTÓRICO DE DECISÕES")).toBeVisible();
+    await expect(page.getByText("profile-match-v1", { exact: true })).toBeVisible();
+    await expect(page.getByText("Oportunidade cadastrada manualmente.")).toBeVisible();
+  });
+});

@@ -85,6 +85,39 @@ n8n/entrada manual → API autenticada → normalização/deduplicação → Com
 
 A migration `20261230150000_kadu_radar_foundation` prepara campos de orçamento/scoring em Opportunity e tabelas históricas/financeiras/fontes. A presença no schema não demonstra serviços ou endpoints; as rotas de Radar e UI relacionadas continuam no backlog.
 
+## 7.1 Implementação F1 — scoring e histórico
+
+O backend agora disponibiliza os seguintes contratos autenticados por sessão do proprietário:
+
+| Método | Rota | Responsabilidade |
+|---|---|---|
+| GET | `/api/opportunities` | Lista oportunidades com o último score registrado |
+| POST | `/api/opportunities/:id/analyze` | Calcula e persiste score e histórico |
+| GET | `/api/opportunities/:id/history` | Retorna até 30 scores e 50 transições de status |
+| PATCH | `/api/opportunities/:id` | Atualiza campos permitidos e registra mudança de status |
+| GET | `/api/radar/scoring-profiles` | Lista perfis de score |
+| POST | `/api/radar/scoring-profiles` | Cria perfil versionado inativo |
+| POST | `/api/radar/scoring-profiles/:id/approve` | Desativa o perfil anterior e ativa o aprovado em transação |
+
+### Scoring
+
+O scorer inicial continua determinístico. Os pesos default permanecem definidos no código. Um perfil customizado só é considerado se possuir `active=true` e `approvedAt` preenchido.
+
+A confiança mostrada na UI é completude de entrada, não probabilidade de sucesso: 25 pontos por sinal presente (skills, descrição com pelo menos 80 caracteres, URL e nome de empresa informado). A justificativa lista competências detectadas/não detectadas; risco é uma regra explicável baseada em completude e lacunas. O hash registra o conjunto de entrada usado.
+
+Cada análise atualiza o snapshot em Opportunity e cria um registro imutável em OpportunityScoreHistory, incluindo versão, hash, justificativa, risco e timestamp. O evento AgentEvent é escrito na mesma transação.
+
+### Histórico de status
+
+OpportunityStatusHistory é gravado na mesma transação da mudança em:
+- cadastro manual;
+- confirmação da importação;
+- PATCH autenticado;
+- registro de envio manual de proposta;
+- ferramenta MCP `update_pipeline_status`.
+
+Cada evento inclui estado anterior, estado novo, ator e motivo. Repetir o mesmo estado não cria uma transição duplicada.
+
 ## 8. API e MCP
 
 A API Express possui rotas de oportunidades, importação, propostas, notificações e prospecção B2B. A auditoria detalhada e atualizada dos contratos está em `crm-audit.md`. O endpoint MCP da aplicação utiliza token Bearer dedicado e deve permanecer interno/protegido. Não dar ao Hermes acesso SQL direto.

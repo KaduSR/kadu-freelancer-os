@@ -3,6 +3,10 @@ name: Deploy Kadu Freelancer OS to Hostinger
 on:
   workflow_dispatch:
     inputs:
+      image_sha:
+        description: "SHA completo do commit já publicado no GHCR pelo workflow de imagem"
+        required: true
+        type: string
       confirm:
         description: "Digite DEPLOY para atualizar o ambiente de produção"
         required: true
@@ -37,6 +41,36 @@ jobs:
             fi
           done
 
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate image commit
+        shell: bash
+        env:
+          IMAGE_SHA: ${{ inputs.image_sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$IMAGE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Informe um SHA completo de 40 caracteres."
+            exit 1
+          fi
+          git merge-base --is-ancestor "$IMAGE_SHA" "$GITHUB_SHA" || {
+            echo "::error::A imagem precisa vir de um commit ancestral da main atual."
+            exit 1
+          }
+
+      - name: Authenticate GHCR read access
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify immutable image exists
+        env:
+          IMAGE_SHA: ${{ inputs.image_sha }}
+        run: docker buildx imagetools inspect "ghcr.io/kadusr/kadu-freelancer-os:fullstack-$IMAGE_SHA" >/dev/null
+
       - name: Deploy Compose to Hostinger VPS
         uses: hostinger/deploy-on-vps@v2
         with:
@@ -48,6 +82,7 @@ jobs:
             DB_PASSWORD=${{ secrets.DB_PASSWORD }}
             OWNER_SETUP_TOKEN=${{ secrets.OWNER_SETUP_TOKEN }}
             MCP_API_TOKEN=${{ secrets.MCP_API_TOKEN }}
+            KADU_IMAGE_TAG=${{ inputs.image_sha }}
 
       - name: Verify production health endpoint
         shell: bash

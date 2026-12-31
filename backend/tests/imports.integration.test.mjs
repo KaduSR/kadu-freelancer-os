@@ -105,6 +105,60 @@ test("CSV import preview, deduplication and commit are persistent and idempotent
     assert.ok(analysis.fit > 0 && analysis.fit <= 100);
     assert.ok(analysis.matchedSkills.includes("Node.js"));
     assert.ok(analysis.matchedSkills.includes("REST APIs"));
+    assert.equal(analysis.confidence, 75, "confidence must reflect the four documented completeness signals");
+    assert.match(analysis.reason, /Competências identificadas/);
+    assert.ok(analysis.risk);
+    assert.ok(analysis.history?.id);
+
+    const initialRadarHistoryResponse = await fetch(baseUrl + "/api/opportunities/" + opportunities[0].id + "/history", {
+      headers: { cookie },
+    });
+    assert.equal(initialRadarHistoryResponse.status, 200);
+    const initialRadarHistory = await initialRadarHistoryResponse.json();
+    assert.equal(initialRadarHistory.scores.length, 1);
+    assert.equal(initialRadarHistory.statuses.length, 1);
+    assert.equal(initialRadarHistory.statuses[0].fromStatus, null);
+    assert.equal(initialRadarHistory.statuses[0].toStatus, "Nova");
+
+    const profileResponse = await fetch(baseUrl + "/api/radar/scoring-profiles", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: JSON.stringify({
+        version: "owner-profile-v1",
+        name: "Perfil de validação Node.js",
+        weights: {
+          "Node.js": 5,
+          "TypeScript": 0,
+          "React": 0,
+          "PostgreSQL": 0,
+          "REST APIs": 0,
+          "Gemini / LLM": 0
+        }
+      }),
+    });
+    assert.equal(profileResponse.status, 201);
+    const profile = await profileResponse.json();
+    assert.equal(profile.active, false, "new scoring profiles must not be active before owner approval");
+
+    const profileApprovalResponse = await fetch(baseUrl + "/api/radar/scoring-profiles/" + profile.id + "/approve", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: "{}",
+    });
+    assert.equal(profileApprovalResponse.status, 200);
+    const approvedProfile = await profileApprovalResponse.json();
+    assert.equal(approvedProfile.active, true);
+    assert.ok(approvedProfile.approvedAt);
+
+    const profileAnalysisResponse = await fetch(baseUrl + "/api/opportunities/" + opportunities[0].id + "/analyze", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: process.env.APP_ORIGIN || "https://test.example", cookie },
+      body: "{}",
+    });
+    assert.equal(profileAnalysisResponse.status, 200);
+    const profileAnalysis = await profileAnalysisResponse.json();
+    assert.equal(profileAnalysis.algorithmVersion, "owner-profile-v1");
+    assert.equal(profileAnalysis.fit, 100, "approved profile weights must drive the scorer");
 
     const proposalResponse = await fetch(baseUrl + "/api/proposals", {
       method: "POST",
@@ -181,6 +235,16 @@ test("CSV import preview, deduplication and commit are persistent and idempotent
     const updatedOpportunity = updatedOpportunities.find(item => item.id === opportunities[0].id);
     assert.ok(updatedOpportunity);
     assert.equal(updatedOpportunity.status, "Proposta enviada");
+
+    const finalRadarHistoryResponse = await fetch(baseUrl + "/api/opportunities/" + opportunities[0].id + "/history", {
+      headers: { cookie },
+    });
+    assert.equal(finalRadarHistoryResponse.status, 200);
+    const finalRadarHistory = await finalRadarHistoryResponse.json();
+    assert.equal(finalRadarHistory.scores.length, 2, "each scoring execution must be preserved");
+    assert.ok(finalRadarHistory.statuses.some(entry => entry.fromStatus === null && entry.toStatus === "Nova"));
+    assert.ok(finalRadarHistory.statuses.some(entry => entry.fromStatus === "Nova" && entry.toStatus === "Proposta enviada"));
+    assert.ok(finalRadarHistory.scores.some(entry => entry.scoringVersion === "owner-profile-v1"));
 
     const historyResponse = await fetch(baseUrl + "/api/imports", { headers: { cookie } });
     assert.equal(historyResponse.status, 200);

@@ -29,6 +29,9 @@ Documentação principal:
 - [Contratos n8n](docs/kadu-radar/n8n-workflows.md)
 - [Roadmap e critérios de aceite](docs/kadu-radar/roadmap-and-acceptance.md)
 - [Auditoria de CRM e infraestrutura](docs/kadu-radar/crm-audit.md)
+- [Plano de evolução](docs/kadu-radar/implementation-plan.md)
+- [SDD — arquitetura](docs/kadu-radar/SDD.md)
+- [TDD — testes](docs/kadu-radar/TDD.md)
 - [Deploy Hostinger — procedimento e gates](docs/deploy-hostinger.md)
 
 ## Trilhos de oportunidades
@@ -82,6 +85,18 @@ Não executar deploy, DNS, migrations ou restart sem:
 5. Aprovação explícita do proprietário.
 
 Não publicar PostgreSQL, endpoint MCP ou gateway Hermes diretamente na internet. Hermes não recebe acesso SQL direto.
+
+## Kadu Radar — F1 implementado no código
+
+- `POST /api/opportunities/:id/analyze` calcula score determinístico e persiste `OpportunityScoreHistory`.
+- `GET /api/opportunities/:id/history` retorna histórico de scoring e de mudanças de status.
+- `PATCH /api/opportunities/:id` grava transições de status com ator e motivo.
+- Importações confirmadas e registro de envio manual também criam eventos de histórico.
+- `GET/POST /api/radar/scoring-profiles` lista e cria perfis versionados; novos perfis ficam inativos.
+- `POST /api/radar/scoring-profiles/:id/approve` ativa um perfil mediante ação autenticada do proprietário.
+- A tela de oportunidades mostra explicação, completude dos dados, risco, filtros e histórico.
+
+A confiança exibida é **completude dos dados de entrada** (quatro sinais binários), não uma probabilidade estatística de sucesso. O scorer continua determinístico; pesos customizados só entram em vigor depois de aprovação humana. Não há envio externo nem scraping.
 
 ## Desenvolvimento local
 

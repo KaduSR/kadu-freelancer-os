@@ -1,0 +1,59 @@
+name: kadu-freelancer-staging
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kadu_freelancer_staging
+      POSTGRES_USER: kadu_staging
+      POSTGRES_PASSWORD: ${STAGING_DB_PASSWORD:?STAGING_DB_PASSWORD is required}
+    volumes:
+      - kadu-freelancer-staging-postgres-data:/var/lib/postgresql/data
+    networks:
+      - staging-data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kadu_staging -d kadu_freelancer_staging"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  app:
+    image: ghcr.io/kadusr/kadu-freelancer-os:fullstack-${KADU_IMAGE_TAG:?KADU_IMAGE_TAG is required}
+    pull_policy: always
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      APP_ORIGIN: https://staging-freelancer.kadudev.com
+      COOKIE_SECURE: "true"
+      SESSION_TTL_HOURS: "24"
+      DATABASE_URL: postgresql://kadu_staging:${STAGING_DB_PASSWORD:?STAGING_DB_PASSWORD is required}@db:5432/kadu_freelancer_staging?schema=public
+      OWNER_SETUP_TOKEN: ${STAGING_OWNER_SETUP_TOKEN:?STAGING_OWNER_SETUP_TOKEN is required}
+      MCP_API_TOKEN: ${STAGING_MCP_API_TOKEN:?STAGING_MCP_API_TOKEN is required}
+    networks:
+      - traefik-proxy
+      - staging-data
+    labels:
+      - "traefik.enable=true"
+      - 'traefik.http.routers.kadu-freelancer-staging.rule=Host(`staging-freelancer.kadudev.com`)'
+      - "traefik.http.routers.kadu-freelancer-staging.entrypoints=websecure"
+      - "traefik.http.routers.kadu-freelancer-staging.tls=true"
+      - "traefik.http.routers.kadu-freelancer-staging.tls.certresolver=letsencrypt"
+      - "traefik.http.services.kadu-freelancer-staging.loadbalancer.server.port=3000"
+      - "traefik.docker.network=traefik-proxy"
+
+networks:
+  traefik-proxy:
+    external: true
+    name: traefik-proxy
+  staging-data:
+    internal: true
+
+volumes:
+  kadu-freelancer-staging-postgres-data:
+    name: kadu-freelancer-staging-postgres-data

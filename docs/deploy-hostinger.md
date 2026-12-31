@@ -19,7 +19,7 @@ Nenhuma etapa deste documento autoriza acesso de escrita à VPS, alteração de 
 
 ## Imagem imutável
 
-O Compose deve referenciar uma imagem full-stack construída e publicada a partir de um commit validado. Não use tags mutáveis como `latest` em produção.
+O workflow `.github/workflows/publish-frontend.yml` constrói o Dockerfile full-stack e publica `fullstack-<SHA>` para commits de código na `main`. A tag `fullstack-latest`, se publicada, é apenas conveniência e nunca deve ser usada em produção. O Compose exige `KADU_IMAGE_TAG` e o resolve como `fullstack-${KADU_IMAGE_TAG}`.
 
 Antes de aprovar deploy, confirme:
 
@@ -31,7 +31,7 @@ Antes de aprovar deploy, confirme:
 6. Resultado da cadeia de migrations em banco isolado/staging.
 7. Plano de backup, restore e rollback.
 
-A tag atualmente presente em `deploy/docker-compose.yml` é um identificador histórico. Não presuma que ela contém o merge atual da fundação Kadu Radar. Atualize a referência somente depois de publicar e validar uma imagem nova. Nenhuma imagem é construída ou publicada por este documento.
+A referência anterior `frontend-2fd9...` foi removida do Compose. Para deploy manual no Docker Manager, informe em `KADU_IMAGE_TAG` o SHA completo de um commit cuja imagem `fullstack-<SHA>` tenha sido publicada e validada. O workflow de produção exige esse SHA como input e confere a existência da imagem antes de executar o deploy.
 
 ## Variáveis obrigatórias
 
@@ -42,6 +42,7 @@ Configurar apenas no secret store/ambiente protegido do projeto Hostinger:
 | `DB_PASSWORD` | Senha exclusiva do PostgreSQL do Kadu Freelancer OS |
 | `OWNER_SETUP_TOKEN` | Token de provisionamento inicial do proprietário |
 | `MCP_API_TOKEN` | Token Bearer dedicado ao MCP da aplicação |
+| `KADU_IMAGE_TAG` | SHA completo do commit já publicado como `fullstack-<SHA>` no GHCR |
 
 O workflow GitHub Actions também exige:
 
@@ -56,7 +57,21 @@ Os valores devem ser distintos, aleatórios e armazenados em secret manager. Nun
 
 Depois do primeiro provisionamento, rotacione `OWNER_SETUP_TOKEN` para um valor inutilizável/novo conforme o fluxo de setup do código. Não o exponha em relatórios.
 
-## Procedimento recomendado — staging primeiro
+## Staging isolado (Compose versionado)
+
+O arquivo `deploy/docker-compose.staging.yml` define:
+- Projeto `kadu-freelancer-staging`.
+- Banco `kadu_freelancer_staging` e usuário `kadu_staging`.
+- Volume exclusivo `kadu-freelancer-staging-postgres-data`.
+- Rede de dados interna, sem porta publicada.
+- Serviço app separado atrás do Traefik.
+- Host pretendido `staging-freelancer.kadudev.com`.
+- Segredos próprios: `STAGING_DB_PASSWORD`, `STAGING_OWNER_SETUP_TOKEN`, `STAGING_MCP_API_TOKEN`.
+- `KADU_IMAGE_TAG` para fixar imagem pelo SHA.
+
+O arquivo não cria DNS, não provisiona recursos e não está implantado. Antes de subir staging, o operador deve verificar o estado DNS, confirmar a ausência de conflito de router/projeto e provisionar os segredos em mecanismo protegido. Nunca copiar secrets ou volumes de produção/CRM.
+
+### Procedimento recomendado — staging primeiro
 
 1. Criar um projeto Docker de staging separado, com nome, PostgreSQL, volume, credenciais, rede e subdomínio próprios.
 2. Não reutilizar `kadu-postgres-data`, `kadu_crm`, segredos de produção ou volumes existentes.
@@ -83,7 +98,9 @@ Somente após staging validado, backup verificado e autorização explícita:
 8. Verificar `/healthz`, logs sanitizados e fluxos funcionais.
 9. Registrar a versão realmente implantada.
 
-O workflow `.github/workflows/deploy-hostinger.yml` atualmente exige branch `main`, campo `confirm=DEPLOY` e secrets de deploy. A confirmação textual é um mecanismo técnico do workflow, não substitui aprovação humana, revisão de staging ou backup.
+O workflow `.github/workflows/deploy-hostinger.yml` exige branch `main`, input `image_sha` com SHA completo ancestral da `main`, campo `confirm=DEPLOY` e os quatro GitHub Secrets. Ele também verifica a imagem no GHCR antes do deploy.
+
+**Bloqueio de revisão:** a tentativa de conceder `packages: read` ao `GITHUB_TOKEN` do workflow foi bloqueada pela proteção da integração durante esta rodada. O arquivo ainda precisa dessa permissão para a etapa de login/inspeção GHCR. Não executar o workflow até que esse ajuste seja revisado e concluído manualmente no GitHub. A confirmação textual não substitui aprovação humana, revisão de staging ou backup.
 
 ## Testes pós-deploy
 

@@ -173,21 +173,149 @@ const OWNER_MATCH_SKILLS: MatchSkill[] = [
 function normalizeSkillText(value: string): string {
   return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
+type ActiveScoringProfile = { version: string; weights: Record<string, number> };
+
+async function getActiveScoringProfile(): Promise<ActiveScoringProfile | null> {
+  const profile = await prisma.scoringProfile.findFirst({
+    where: { active: true, approvedAt: { not: null } },
+    orderBy: { approvedAt: "desc" }
+  });
+  if (!profile) return null;
+  const rawWeights = profile.weights as unknown as Record<string, unknown>;
+  const weights: Record<string, number> = {};
+  for (const skill of OWNER_MATCH_SKILLS) {
+    const value = rawWeights?.[skill.name];
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 5) {
+      throw new Error("O perfil de scoring ativo possui pesos inválidos.");
+    }
+    weights[skill.name] = value;
+  }
+  if (Object.values(weights).every(value => value === 0)) {
+    throw new Error("O perfil de scoring ativo precisa ter pelo menos um peso positivo.");
+  }
+  return { version: profile.version, weights };
+}
+
 function calculateOpportunityMatch(opportunity: {
-  title: string; description: string | null; skills: string[];
-}): { fit: number; matchedSkills: string[]; missingSkills: string[]; algorithmVersion: string } {
+  title: string; company?: string; description: string | null; skills: string[]; url?: string | null;
+}, profile: ActiveScoringProfile | null = null): {
+  fit: number; matchedSkills: string[]; missingSkills: string[]; algorithmVersion: string;
+  confidence: number; reason: string; risk: string; tags: string[]; inputHash: string;
+} {
   const corpus = normalizeSkillText([opportunity.title, opportunity.description || "", ...opportunity.skills].join(" "));
-  const matchedSkills = OWNER_MATCH_SKILLS.filter(skill =>
+  const weightedSkills = OWNER_MATCH_SKILLS.map(skill => ({
+    ...skill,
+    weight: profile?.weights[skill.name] ?? skill.weight
+  }));
+  const matchedSkills = weightedSkills.filter(skill =>
     skill.aliases.some(alias => (" " + corpus + " ").includes(" " + normalizeSkillText(alias) + " "))
   );
   const matchedWeight = matchedSkills.reduce((sum, skill) => sum + skill.weight, 0);
-  const totalWeight = OWNER_MATCH_SKILLS.reduce((sum, skill) => sum + skill.weight, 0);
+  const totalWeight = weightedSkills.reduce((sum, skill) => sum + skill.weight, 0);
+  const missingSkills = weightedSkills.filter(skill => !matchedSkills.includes(skill)).map(skill => skill.name);
+  const evidence = [
+    opportunity.skills.length > 0,
+    (opportunity.description || "").trim().length >= 80,
+    Boolean(opportunity.url),
+    Boolean(opportunity.company && !["não informado", "nao informado", "cadastro manual"].includes(normalizeSkillText(opportunity.company)))
+  ];
+  const confidence = evidence.filter(Boolean).length * 25;
+  const reason = matchedSkills.length
+    ? "Competências identificadas: " + matchedSkills.map(skill => skill.name).join(", ") +
+      (missingSkills.length ? ". Não identificadas no conteúdo: " + missingSkills.join(", ") + "." : ". Todas as competências avaliadas foram identificadas.")
+    : "Nenhuma das competências do perfil foi identificada no título, descrição ou lista de habilidades.";
+  const risk = confidence < 50
+    ? "Dados insuficientes para uma avaliação confiável"
+    : missingSkills.length >= 4
+      ? "Lacunas relevantes em competências"
+      : missingSkills.length > 0
+        ? "Revisar competências não identificadas"
+        : "Sem lacunas nas competências avaliadas";
+  const tags = [
+    ...matchedSkills.map(skill => "match:" + skill.name),
+    ...missingSkills.map(name => "gap:" + name),
+    "evidence:" + confidence
+  ];
+  const inputHash = sha256(JSON.stringify({
+    title: opportunity.title,
+    company: opportunity.company || null,
+    description: opportunity.description || null,
+    skills: [...opportunity.skills].sort(),
+    url: opportunity.url || null
+  }));
   return {
-    fit: Math.round((matchedWeight / totalWeight) * 100),
+    fit: totalWeight > 0 ? Math.round((matchedWeight / totalWeight) * 100) : 0,
     matchedSkills: matchedSkills.map(skill => skill.name),
-    missingSkills: OWNER_MATCH_SKILLS.filter(skill => !matchedSkills.includes(skill)).map(skill => skill.name),
-    algorithmVersion: "profile-match-v1"
+    missingSkills,
+    algorithmVersion: profile?.version || "profile-match-v1",
+    confidence,
+    reason,
+    risk,
+    tags,
+    inputHash
   };
+}
+
+async function persistOpportunityScoring(opportunityId: string, opportunity: {
+  title: string; company?: string; description: string | null; skills: string[]; url?: string | null;
+}) {
+  const profile = await getActiveScoringProfile();
+  const analysis = calculateOpportunityMatch(opportunity, profile);
+  return prisma.$transaction(async tx => {
+    const scoredAt = new Date();
+    const updated = await tx.opportunity.update({
+      where: { id: opportunityId },
+      data: {
+        fit: analysis.fit,
+        scoringConfidence: analysis.confidence,
+        scoringVersion: analysis.algorithmVersion,
+        scoreReason: analysis.reason,
+        scoreRisk: analysis.risk,
+        scoreTags: analysis.tags,
+        lastScoredAt: scoredAt
+      }
+    });
+    const history = await tx.opportunityScoreHistory.create({
+      data: {
+        opportunityId,
+        fitScore: analysis.fit,
+        confidence: analysis.confidence,
+        reason: analysis.reason,
+        risk: analysis.risk,
+        tags: analysis.tags as Prisma.InputJsonValue,
+        scoringVersion: analysis.algorithmVersion,
+        model: "deterministic-rules",
+        inputHash: analysis.inputHash,
+        createdAt: scoredAt
+      }
+    });
+    await tx.agentEvent.create({
+      data: {
+        source: "match-engine",
+        event: "opportunity.scored",
+        payload: {
+          opportunityId, fit: analysis.fit, confidence: analysis.confidence,
+          matchedSkills: analysis.matchedSkills, missingSkills: analysis.missingSkills,
+          algorithmVersion: analysis.algorithmVersion, inputHash: analysis.inputHash
+        }
+      }
+    });
+    return { opportunity: updated, history, ...analysis };
+  });
+}
+
+async function recordOpportunityStatus(
+  tx: Prisma.TransactionClient,
+  opportunityId: string,
+  fromStatus: string | null,
+  toStatus: string,
+  reason: string,
+  actor: string
+): Promise<void> {
+  if (fromStatus === toStatus) return;
+  await tx.opportunityStatusHistory.create({
+    data: { opportunityId, fromStatus, toStatus, reason: reason.slice(0, 500), actor: actor.slice(0, 120) }
+  });
 }
 
 function safeEqual(a: string | undefined, b: string | undefined): boolean {
@@ -613,6 +741,83 @@ app.post("/api/auth/change-password", async (req: AuthRequest, res, next) => {
   }
 });
 
+app.get("/api/radar/scoring-profiles", async (_req, res, next) => {
+  try {
+    const rows = await prisma.scoringProfile.findMany({
+      orderBy: { createdAt: "desc" },
+      select: { id: true, version: true, name: true, weights: true, active: true, approvedAt: true, createdAt: true }
+    });
+    res.json(rows);
+  } catch (error) { next(error); }
+});
+
+app.post("/api/radar/scoring-profiles", async (req, res, next) => {
+  try {
+    const version = typeof req.body?.version === "string" ? req.body.version.trim() : "";
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const weights = req.body?.weights;
+    if (!/^[a-z0-9][a-z0-9._-]{1,39}$/i.test(version) || name.length < 3 || name.length > 120 ||
+        !weights || typeof weights !== "object" || Array.isArray(weights)) {
+      res.status(400).json({ error: "Informe versão, nome e pesos válidos para o perfil." });
+      return;
+    }
+    const normalizedWeights: Record<string, number> = {};
+    for (const skill of OWNER_MATCH_SKILLS) {
+      const value = (weights as Record<string, unknown>)[skill.name];
+      if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 5) {
+        res.status(400).json({ error: "Cada competência deve possuir peso numérico entre 0 e 5: " + skill.name });
+        return;
+      }
+      normalizedWeights[skill.name] = value;
+    }
+    if (Object.values(normalizedWeights).every(value => value === 0)) {
+      res.status(400).json({ error: "Pelo menos uma competência precisa ter peso positivo." });
+      return;
+    }
+    const row = await prisma.scoringProfile.create({
+      data: {
+        version, name,
+        weights: normalizedWeights as Prisma.InputJsonObject,
+        active: false,
+        approvedAt: null
+      },
+      select: { id: true, version: true, name: true, weights: true, active: true, approvedAt: true, createdAt: true }
+    });
+    res.status(201).json(row);
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      res.status(409).json({ error: "A versão informada já existe." });
+      return;
+    }
+    next(error);
+  }
+});
+
+app.post("/api/radar/scoring-profiles/:id/approve", async (req, res, next) => {
+  try {
+    const row = await prisma.$transaction(async tx => {
+      const candidate = await tx.scoringProfile.findUnique({ where: { id: req.params.id } });
+      if (!candidate) return null;
+      await tx.scoringProfile.updateMany({ where: { active: true }, data: { active: false } });
+      const approved = await tx.scoringProfile.update({
+        where: { id: candidate.id },
+        data: { active: true, approvedAt: new Date() },
+        select: { id: true, version: true, name: true, weights: true, active: true, approvedAt: true, createdAt: true }
+      });
+      await tx.agentEvent.create({
+        data: {
+          source: "owner",
+          event: "radar.scoring-profile.approved",
+          payload: { profileId: approved.id, version: approved.version }
+        }
+      });
+      return approved;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if (!row) { res.status(404).json({ error: "Perfil de scoring não encontrado." }); return; }
+    res.json(row);
+  } catch (error) { next(error); }
+});
+
 app.get("/api/dashboard", async (_req, res, next) => {
   try {
     const [opportunities, prospects, proposals, won, notifications] = await Promise.all([
@@ -711,11 +916,31 @@ app.post("/api/prospects/:id/opt-out", async (req, res, next) => {
 
 app.get("/api/opportunities", async (_req, res, next) => {
   try {
-    const rows = await prisma.opportunity.findMany({ orderBy: { createdAt: "desc" }, take: 500 });
-    res.json(rows);
+    const rows = await prisma.opportunity.findMany({
+      include: { scoreHistory: { orderBy: { createdAt: "desc" }, take: 1 } },
+      orderBy: { createdAt: "desc" },
+      take: 500
+    });
+    res.json(rows.map(({ scoreHistory, ...row }) => ({ ...row, latestScore: scoreHistory[0] || null })));
   } catch (error) {
     next(error);
   }
+});
+
+app.get("/api/opportunities/:id/history", async (req, res, next) => {
+  try {
+    const exists = await prisma.opportunity.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!exists) { res.status(404).json({ error: "Oportunidade não encontrada." }); return; }
+    const [scores, statuses] = await Promise.all([
+      prisma.opportunityScoreHistory.findMany({
+        where: { opportunityId: req.params.id }, orderBy: { createdAt: "desc" }, take: 30
+      }),
+      prisma.opportunityStatusHistory.findMany({
+        where: { opportunityId: req.params.id }, orderBy: { createdAt: "desc" }, take: 50
+      })
+    ]);
+    res.json({ scores, statuses });
+  } catch (error) { next(error); }
 });
 
 app.post("/api/opportunities", async (req, res, next) => {
@@ -755,14 +980,18 @@ app.post("/api/opportunities", async (req, res, next) => {
       res.status(409).json({ error: "Esta oportunidade já está cadastrada.", duplicateId: duplicate.id });
       return;
     }
-    const row = await prisma.opportunity.create({
-      data: {
-        title, platform, company, budget, url,
-        dedupeKey,
-        description: req.body?.description ? String(req.body.description).slice(0, 10000) : null,
-        skills: Array.isArray(req.body?.skills) ? req.body.skills.map((x: unknown) => String(x).slice(0, 40)).slice(0, 20) : [],
-        status: "Nova", posted: "agora", level: "A avaliar"
-      }
+    const row = await prisma.$transaction(async tx => {
+      const created = await tx.opportunity.create({
+        data: {
+          title, platform, company, budget, url,
+          dedupeKey,
+          description: req.body?.description ? String(req.body.description).slice(0, 10000) : null,
+          skills: Array.isArray(req.body?.skills) ? req.body.skills.map((x: unknown) => String(x).slice(0, 40)).slice(0, 20) : [],
+          status: "Nova", posted: "agora", level: "A avaliar"
+        }
+      });
+      await recordOpportunityStatus(tx, created.id, null, "Nova", "Oportunidade cadastrada manualmente.", "OWNER");
+      return created;
     });
     res.status(201).json(row);
   } catch (error) {
@@ -779,36 +1008,40 @@ app.post("/api/opportunities/:id/analyze", async (req, res, next) => {
   try {
     const opportunity = await prisma.opportunity.findUnique({ where: { id: req.params.id } });
     if (!opportunity) { res.status(404).json({ error: "Oportunidade não encontrada." }); return; }
-    const analysis = calculateOpportunityMatch(opportunity);
-    const updated = await prisma.$transaction(async tx => {
-      const row = await tx.opportunity.update({
-        where: { id: opportunity.id }, data: { fit: analysis.fit }
-      });
-      await tx.agentEvent.create({
-        data: {
-          source: "match-engine",
-          event: "opportunity.scored",
-          payload: {
-            opportunityId: opportunity.id, fit: analysis.fit,
-            matchedSkills: analysis.matchedSkills, missingSkills: analysis.missingSkills,
-            algorithmVersion: analysis.algorithmVersion
-          }
-        }
-      });
-      return row;
-    });
-    res.json({ opportunity: updated, ...analysis });
+    const result = await persistOpportunityScoring(opportunity.id, opportunity);
+    res.json(result);
   } catch (error) { next(error); }
 });
 
 app.patch("/api/opportunities/:id", async (req, res, next) => {
   try {
     const allowedStatuses = ["Nova", "Em análise", "Proposta enviada", "Negociação", "Ganho", "Perdido"];
+    if (req.body?.status !== undefined && (typeof req.body.status !== "string" || !allowedStatuses.includes(req.body.status))) {
+      res.status(400).json({ error: "Status de oportunidade inválido." });
+      return;
+    }
+    if (req.body?.fit !== undefined && (typeof req.body.fit !== "number" || !Number.isFinite(req.body.fit) || req.body.fit < 0 || req.body.fit > 100)) {
+      res.status(400).json({ error: "Fit deve estar entre 0 e 100." });
+      return;
+    }
     const data: Prisma.OpportunityUpdateInput = {};
-    if (typeof req.body?.status === "string" && allowedStatuses.includes(req.body.status)) data.status = req.body.status;
-    if (typeof req.body?.fit === "number" && req.body.fit >= 0 && req.body.fit <= 100) data.fit = Math.round(req.body.fit);
+    if (typeof req.body?.status === "string") data.status = req.body.status;
+    if (typeof req.body?.fit === "number") data.fit = Math.round(req.body.fit);
     if (typeof req.body?.budget === "string") data.budget = req.body.budget.slice(0, 120);
-    const row = await prisma.opportunity.update({ where: { id: req.params.id }, data });
+    const row = await prisma.$transaction(async tx => {
+      const current = await tx.opportunity.findUnique({ where: { id: req.params.id }, select: { status: true } });
+      if (!current) return null;
+      const updated = await tx.opportunity.update({ where: { id: req.params.id }, data });
+      if (typeof req.body?.status === "string" && current.status !== req.body.status) {
+        const actor = (req as AuthRequest).user?.id || "OWNER";
+        const reason = typeof req.body?.reason === "string" && req.body.reason.trim()
+          ? req.body.reason.trim().slice(0, 500)
+          : "Etapa alterada pelo proprietário.";
+        await recordOpportunityStatus(tx, req.params.id, current.status, req.body.status, reason, actor);
+      }
+      return updated;
+    });
+    if (!row) { res.status(404).json({ error: "Oportunidade não encontrada." }); return; }
     res.json(row);
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
@@ -934,6 +1167,18 @@ app.post("/api/imports/:id/commit", async (req, res, next) => {
         data: ready.map(row => ({ ...row.data!, status: "Nova", importBatchId: batch.id })),
         skipDuplicates: true
       }) : { count: 0 };
+      if (inserted.count > 0) {
+        const imported = await tx.opportunity.findMany({
+          where: { importBatchId: batch.id },
+          select: { id: true, status: true }
+        });
+        await tx.opportunityStatusHistory.createMany({
+          data: imported.map(row => ({
+            opportunityId: row.id, fromStatus: null, toStatus: row.status,
+            reason: "Oportunidade criada por importação confirmada.", actor: "OWNER"
+          }))
+        });
+      }
       const skipped = Math.max(0, ready.length - inserted.count);
       await tx.importBatch.update({
         where: { id: batch.id }, data: {
@@ -1102,7 +1347,16 @@ app.post("/api/proposals/:id/mark-sent", async (req, res, next) => {
       const updated = await tx.proposal.findUnique({ where: { id: current.id }, include: { opportunity: true } });
       if (!updated) throw new Error("Proposal disappeared during manual-send registration.");
       if (updated.opportunityId) {
-        await tx.opportunity.update({ where: { id: updated.opportunityId }, data: { status: "Proposta enviada" } });
+        const opportunity = await tx.opportunity.findUnique({
+          where: { id: updated.opportunityId }, select: { status: true }
+        });
+        if (opportunity && opportunity.status !== "Proposta enviada") {
+          await tx.opportunity.update({ where: { id: updated.opportunityId }, data: { status: "Proposta enviada" } });
+          await recordOpportunityStatus(
+            tx, updated.opportunityId, opportunity.status, "Proposta enviada",
+            "Envio manual da proposta registrado pelo proprietário.", "OWNER"
+          );
+        }
       }
       await tx.notification.create({
         data: { title: "Envio manual registrado", body: updated.title + " · " + updated.platform }
@@ -1173,21 +1427,12 @@ function createMcpServer(): McpServer {
   }, async ({ id }) => {
     const opportunity = await prisma.opportunity.findUnique({ where: { id } });
     if (!opportunity) return { content: [{ type: "text", text: "Opportunity not found." }] };
-    const analysis = calculateOpportunityMatch(opportunity);
-    const updated = await prisma.$transaction(async tx => {
-      const row = await tx.opportunity.update({ where: { id }, data: { fit: analysis.fit } });
-      await tx.agentEvent.create({
-        data: {
-          source: "match-engine", event: "opportunity.scored",
-          payload: { opportunityId: id, fit: analysis.fit, matchedSkills: analysis.matchedSkills,
-            missingSkills: analysis.missingSkills, algorithmVersion: analysis.algorithmVersion }
-        }
-      });
-      return row;
-    });
+    const result = await persistOpportunityScoring(id, opportunity);
     return { content: [{ type: "text", text: JSON.stringify({
-      id: updated.id, fit: analysis.fit, matchedSkills: analysis.matchedSkills,
-      missingSkills: analysis.missingSkills, algorithmVersion: analysis.algorithmVersion
+      id: result.opportunity.id, fit: result.fit, confidence: result.confidence,
+      reason: result.reason, risk: result.risk, tags: result.tags,
+      matchedSkills: result.matchedSkills, missingSkills: result.missingSkills,
+      algorithmVersion: result.algorithmVersion, historyId: result.history.id
     }) }] };
   });
 
@@ -1242,10 +1487,17 @@ function createMcpServer(): McpServer {
       status: z.enum(["Nova", "Em análise", "Negociação", "Ganho", "Perdido"])
     }
   }, async ({ id, status }) => {
-    const row = await prisma.opportunity.update({ where: { id }, data: { status } });
-    await prisma.notification.create({
-      data: { title: "Pipeline atualizado pelo Hermes", body: row.title + " → " + status }
+    const row = await prisma.$transaction(async tx => {
+      const current = await tx.opportunity.findUnique({ where: { id }, select: { status: true } });
+      if (!current) return null;
+      const updated = await tx.opportunity.update({ where: { id }, data: { status } });
+      await recordOpportunityStatus(tx, id, current.status, status, "Etapa atualizada pelo Hermes via MCP.", "HERMES");
+      await tx.notification.create({
+        data: { title: "Pipeline atualizado pelo Hermes", body: updated.title + " → " + status }
+      });
+      return updated;
     });
+    if (!row) return { content: [{ type: "text", text: "Opportunity not found." }] };
     return { content: [{ type: "text", text: JSON.stringify({ id: row.id, status: row.status }) }] };
   });
 
