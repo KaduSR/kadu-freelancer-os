@@ -66,6 +66,7 @@ O arquivo `deploy/docker-compose.staging.yml` define:
 - Rede de dados interna, sem porta publicada.
 - Serviço `kadu-staging-app` somente em redes internas; o proxy `kadu-staging-web` fica atrás do Traefik e recusa `/mcp`.
 - Rede `kadu-freelancer-staging-mcp` (interna) reservada a clientes MCP autorizados.
+- Todo o staging exige senha HTTP. Defina `STAGING_BASIC_AUTH='usuario:hash'` (hash de `openssl passwd -6`, com aspas simples no arquivo de ambiente).
 - Host pretendido `staging-freelancer.kadudev.com`.
 - Segredos próprios: `STAGING_DB_PASSWORD`, `STAGING_OWNER_SETUP_TOKEN`, `STAGING_MCP_API_TOKEN`.
 - `KADU_IMAGE_TAG` para fixar imagem pelo SHA.

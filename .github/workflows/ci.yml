@@ -55,6 +55,7 @@ jobs:
           STAGING_DB_PASSWORD: ci-only-staging-db-password
           STAGING_OWNER_SETUP_TOKEN: ci-only-staging-owner-token
           STAGING_MCP_API_TOKEN: ci-only-staging-mcp-token
+          STAGING_BASIC_AUTH: ci:ci-only-not-a-real-hash
         run: |
           docker compose -f deploy/docker-compose.yml config --quiet
           docker compose -f deploy/docker-compose.staging.yml config --quiet
