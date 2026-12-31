@@ -24,16 +24,16 @@ Evoluir o Kadu Radar dentro do Kadu Freelancer OS, reutilizando Opportunity/Prop
 | ID | Requisito/área | Tarefa | Critério de aceite | Testes | Prioridade | Estado |
 |---|---|---|---|---|---|---|
 | PLAN-001 | F0 | Reconciliar PRD/roadmap/arquitetura com código merged | Estado implementado, schema preparado e pendência operacional distintos | Revisão documental e links | P0 | DONE |
-| PLAN-002 | F0 | Confirmar CI do merge #10 e registrar run/SHA | Todos os jobs obrigatórios em sucesso para SHA de main | GitHub Actions | P0 | IN_PROGRESS |
-| PLAN-003 | F0 | Criar pipeline de build/publish de imagem imutável por SHA | Digest publicado ligado ao commit, sem deploy automático | Validar workflow e manifest | P0 | NOT_STARTED |
-| PLAN-004 | F0 | Preparar Compose de staging com DB/volume/rede/secrets isolados | Sem collision com produção/CRM e sem escrita na VPS | Compose config + inspeção estática | P0 | NOT_STARTED |
-| PLAN-005 | F0 | Validar cadeia completa de migrations em PostgreSQL isolado | Banco vazio aplica todas as migrations sem erro | prisma migrate deploy + schema assertions | P0 | NOT_STARTED |
+| PLAN-002 | F0 | Confirmar CI do merge #10 e registrar run/SHA | Todos os jobs obrigatórios em sucesso para SHA de main | GitHub Actions | P0 | DONE — run 52849112491, SHA 14e6bbbb... |
+| PLAN-003 | F0 | Criar pipeline de build/publish de imagem imutável por SHA | Publicar tag fullstack-SHA; aguardar execução pós-merge e conferir digest | Validar workflow e manifest | P0 | IN_PROGRESS — workflow ajustado nesta branch |
+| PLAN-004 | F0 | Preparar Compose de staging com DB/volume/rede/secrets isolados | Compose versionado; ainda requer validação e provisionamento controlado | Compose config + inspeção estática | P0 | IN_PROGRESS — arquivo criado, não implantado |
+| PLAN-005 | F0 | Validar cadeia completa de migrations em PostgreSQL isolado | CI aplica toda a cadeia em PostgreSQL descartável; repetir para este PR | prisma migrate deploy + schema assertions | P0 | IN_PROGRESS |
 | PLAN-006 | F0 | Preparar checklist backup/restore e rollback | Evidência de restore em ambiente descartável/staging | Restore drill documentado | P0 | NOT_STARTED |
 | PLAN-007 | F0 | Confirmar artefato e runtime antes de qualquer produção | Image SHA/digest e Compose correspondem ao CI aprovado | Inspeção read-only | P0 | BLOCKED por staging/aprovação |
-| PLAN-008 | F1 | Implementar gravação de OpportunityScoreHistory | Cada scoring grava histórico com versão/hash/explicação | Unit + integração | P1 | NOT_STARTED |
-| PLAN-009 | F1 | Implementar OpportunityStatusHistory | Cada transição grava before/after/ator/motivo na mesma transação | Unit + integração/concorrência | P1 | NOT_STARTED |
-| PLAN-010 | F1 | Criar APIs e UI do Radar manual assistido | Usuário visualiza score, confiança, risco, tags e histórico | API + Playwright | P1 | NOT_STARTED |
-| PLAN-011 | F1 | Implementar ScoringProfile versionado com ativação humana | Apenas perfil aprovado pode ser ativo; histórico não reescrito | Unit + integração | P1 | NOT_STARTED |
+| PLAN-008 | F1 | Implementar gravação de OpportunityScoreHistory | Cada scoring grava versão/hash/explicação e evento | Integração; CI pendente | P1 | IN_PROGRESS — backend implementado |
+| PLAN-009 | F1 | Implementar OpportunityStatusHistory | Criação, importação, atualização manual, envio registrado e Hermes gravam transições | Integração; CI pendente | P1 | IN_PROGRESS — backend implementado |
+| PLAN-010 | F1 | Criar APIs e UI do Radar manual assistido | UI mostra score, completude, risco, justificativa e histórico; filtro status/ordenação | API + Playwright; CI pendente | P1 | IN_PROGRESS — frontend/testes implementados |
+| PLAN-011 | F1 | Implementar ScoringProfile versionado com ativação humana | Criar perfil inativo e ativar somente por endpoint autenticado de aprovação | Integração; CI pendente | P1 | IN_PROGRESS — endpoints implementados |
 | PLAN-012 | F2 | Implementar ciclo de vida de RadarSource | Fonte só ativa com autorização comprovada e revisão vigente | Unit + API | P2 | NOT_STARTED |
 | PLAN-013 | F2 | Implementar SourceSyncRun e execução idempotente | Toda execução encerra com estado/contagens e não sobrescreve decisão humana | Integração + concorrência | P2 | NOT_STARTED |
 | PLAN-014 | F3 | Implementar Project/Invoice/Payment | Vínculos, pagamentos parciais, moeda e saldo consistentes | Unit + integração + E2E | P2 | NOT_STARTED |
